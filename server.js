@@ -27,7 +27,7 @@ async function getFallback(type) {
     throw new Error("Upstash Redis is not configured; refusing to reuse an untracked fallback.");
   }
   const key = `love-you-liza:fallback:${type}:used`;
-  const response = await fetch(`${UPSTASH_REDIS_REST_URL.replace(/\\/$/, "")}/incr/${encodeURIComponent(key)}`, {
+  const response = await fetch(`${(UPSTASH_REDIS_REST_URL.endsWith("/") ? UPSTASH_REDIS_REST_URL.slice(0, -1) : UPSTASH_REDIS_REST_URL)}/incr/${encodeURIComponent(key)}`, {
     headers: { Authorization: `Bearer ${UPSTASH_REDIS_REST_TOKEN}` }
   });
   if (!response.ok) throw new Error(`Fallback counter storage error: ${response.status}`);

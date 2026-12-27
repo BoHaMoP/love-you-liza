@@ -16,6 +16,11 @@ app.get("/health", (_req, res) => res.status(200).send("ok"));
 
 const bot = new Telegraf(BOT_TOKEN);
 
+// Keep the Telegram bot display name in sync with the project.
+bot.telegram.setMyName("Елизавета").catch((err) => {
+  console.error("Could not update Telegram bot name:", err.message);
+});
+
 bot.start(async (ctx) => {
   await ctx.reply(
     "Елизавета, Кирилл старался для тебя! 🥹❤️\n\n💌 Для тебя есть кое-что особенное.\nНажми кнопку ниже, чтобы открыть секретное послание.",

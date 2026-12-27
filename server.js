@@ -22,6 +22,15 @@ bot.telegram.setMyName("Елизавета").catch((err) => {
   console.error("Could not update Telegram bot name:", err.message);
 });
 
+bot.telegram.setMyCommands([
+  { command: "start", description: "Открыть главное меню ❤️" },
+  { command: "newletter", description: "Получить новое письмо 💌" },
+  { command: "prediction", description: "Получить предсказание 🔮" },
+  { command: "help", description: "Помощь" }
+]).catch((err) => {
+  console.error("Could not register bot menu commands:", err.message);
+});
+
 bot.start(async (ctx) => {
   console.log("Telegram chat ID (set this as CHAT_ID in Render):", ctx.chat.id);
   await ctx.reply(
@@ -37,6 +46,28 @@ bot.start(async (ctx) => {
 bot.command("help", (ctx) =>
   ctx.reply("Отправь /start, чтобы получить кнопку с секретным посланием ❤️")
 );
+
+bot.command("newletter", async (ctx) => {
+  await ctx.reply("Готовлю для тебя новое письмо… 💌");
+  const sent = await generateAndSendWithRetry(
+    () => generateLetter(),
+    (text) => text,
+    ctx.chat.id,
+    "menu love letter"
+  );
+  if (!sent) await ctx.reply("Не получилось подготовить письмо. Попробуй ещё раз ❤️");
+});
+
+bot.command("prediction", async (ctx) => {
+  await ctx.reply("Готовлю твоё предсказание… 🔮");
+  const sent = await generateAndSendWithRetry(
+    () => generatePrediction(),
+    (text) => "🔮 Предсказание на сегодня\\n" + text,
+    ctx.chat.id,
+    "menu prediction"
+  );
+  if (!sent) await ctx.reply("Не получилось подготовить предсказание. Попробуй ещё раз ✨");
+});
 
 bot.action("get_new_letter", async (ctx) => {
   await ctx.answerCbQuery("Готовлю для тебя новое письмо… 💌");

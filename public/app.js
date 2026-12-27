@@ -12,7 +12,39 @@ function show(id){
     }
   }
 }
-document.getElementById("unlock").addEventListener("click",()=>show("message"));
+const soundtrack = new Audio("/angel.mp3.mp3");
+soundtrack.preload = "auto";
+soundtrack.volume = 0;
+let soundtrackStarted = false;
+
+async function startSoundtrack(){
+  if(soundtrackStarted)return;
+  soundtrackStarted = true;
+  try{
+    soundtrack.currentTime = 170; // 02:50
+    await soundtrack.play();
+  }catch(error){
+    soundtrackStarted = false;
+    console.warn("Soundtrack could not start:", error);
+  }
+}
+soundtrack.addEventListener("timeupdate",()=>{
+  const t=soundtrack.currentTime;
+  if(t>=230){ // stop at 03:50
+    soundtrack.pause();
+    soundtrack.currentTime=230;
+    soundtrack.volume=0;
+    return;
+  }
+  if(t<172) soundtrack.volume=Math.min(1,(t-170)/2);
+  else if(t>226) soundtrack.volume=Math.max(0,(230-t)/4);
+  else soundtrack.volume=1;
+});
+
+document.getElementById("unlock").addEventListener("click",()=>{
+  show("message");
+  startSoundtrack();
+});
 document.getElementById("showHeart").addEventListener("click",()=>{
   show("heartScreen");
   requestAnimationFrame(buildHeart);

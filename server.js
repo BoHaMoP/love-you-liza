@@ -6,8 +6,6 @@ const BOT_TOKEN = process.env.BOT_TOKEN;
 const WEBAPP_URL = process.env.WEBAPP_URL;
 const CHAT_ID = process.env.CHAT_ID;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const UPSTASH_REDIS_REST_URL = process.env.UPSTASH_REDIS_REST_URL;
-const UPSTASH_REDIS_REST_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
 const PORT = process.env.PORT || 3000;
 
 if (!BOT_TOKEN || !WEBAPP_URL) {
@@ -20,25 +18,6 @@ app.use(express.static("public"));
 app.get("/health", (_req, res) => res.status(200).send("ok"));
 
 const bot = new Telegraf(BOT_TOKEN);
-const { fallbackLetters, fallbackPredictions } = require("./fallback-content");
-
-async function getFallback(type) {
-  if (!UPSTASH_REDIS_REST_URL || !UPSTASH_REDIS_REST_TOKEN) {
-    throw new Error("Upstash Redis is not configured; refusing to reuse an untracked fallback.");
-  }
-  const key = `love-you-liza:fallback:${type}:used`;
-  const response = await fetch(`${(UPSTASH_REDIS_REST_URL.endsWith("/") ? UPSTASH_REDIS_REST_URL.slice(0, -1) : UPSTASH_REDIS_REST_URL)}/incr/${encodeURIComponent(key)}`, {
-    headers: { Authorization: `Bearer ${UPSTASH_REDIS_REST_TOKEN}` }
-  });
-  if (!response.ok) throw new Error(`Fallback counter storage error: ${response.status}`);
-  const data = await response.json();
-  const number = Number(data.result);
-  const list = type === "letter" ? fallbackLetters : fallbackPredictions;
-  if (!Number.isInteger(number) || number < 1) throw new Error("Invalid fallback counter response");
-  if (number > list.length) throw new Error(`All ${list.length} fallback ${type}s have already been used`);
-  return list[number - 1];
-}
-
 bot.telegram.setMyName("Елизавета").catch((err) => {
   console.error("Could not update Telegram bot name:", err.message);
 });
@@ -70,15 +49,17 @@ bot.command("testletter", async (ctx) => {
   try {
     letter = await generateLetter();
   } catch (err) {
-    console.error("Test letter generation failed; using fallback:", err.message);
-    letter = "💌 Почта любви\n\n" + await getFallback("letter");
+    console.error("Test letter generation failed:", err.message);
+    await ctx.reply("Gemini сейчас не смог подготовить письмо. Попробуй ещё раз позже.");
+    return;
   }
 
   try {
     prediction = await generatePrediction();
   } catch (err) {
-    console.error("Test prediction generation failed; using fallback:", err.message);
-    prediction = await getFallback("prediction");
+    console.error("Test prediction generation failed:", err.message);
+    await ctx.reply("Gemini сейчас не смог подготовить предсказание. Письмо и предсказание не отправлены.");
+    return;
   }
 
   try {
@@ -182,16 +163,18 @@ async function sendDailyLetter() {
     letter = await generateLetter();
     console.log("Generated a fresh letter with Gemini.");
   } catch (err) {
-    console.error("AI letter generation failed; using a fallback:", err.message);
-    letter = "💌 Почта любви\n\n" + await getFallback("letter");
+    console.error("AI letter generation failed:", err.message);
+    console.error("Daily delivery skipped because Gemini could not generate a letter.");
+    return;
   }
 
   try {
     prediction = await generatePrediction();
     console.log("Generated today's prediction with Gemini.");
   } catch (err) {
-    console.error("AI prediction generation failed; using a fallback:", err.message);
-    prediction = await getFallback("prediction");
+    console.error("AI prediction generation failed:", err.message);
+    console.error("Daily delivery skipped because Gemini could not generate a prediction.");
+    return;
   }
 
   try {

@@ -56,55 +56,21 @@ const phrases=[
   "Ti amo","愛してる","사랑해","Seni seviyorum","Anh yêu em",
   "Я тебе кохаю","Kocham cię","Ik hou van jou","Eu te amo",
   "Jag älskar dig","Aku cinta kamu","愛してるよ","Σ' αγαπώ",
-  "ฉันรักเธอ","我爱你","Люблю тебя","Моє сонце"
+  "ฉันรักเธอ","我爱你","Люблю тебя","Моє сонце",
+  "أحبك","אני אוהב אותך","मैं तुमसे प्यार करता हूँ","Mi amas vin",
+  "Aš tave myliu","Miluji tě","Volim te","Te iubesc",
+  "Ngiyakuthanda","Ndagukunda","Szeretlek","T'estimo",
+  "Main tumse pyar karta hoon","Ik zie je graag","S'agapo","愛してるよ"
 ];
 
-let animationFrame=0;
-function buildHeart(){
-  const root=document.getElementById("heart");
-  root.innerHTML="";
-  const canvas=document.createElement("canvas");
-  canvas.className="heart-canvas";
-  root.appendChild(canvas);
-  const width=root.clientWidth,height=root.clientHeight;
-  if(!width||!height)return;
 
-  const dpr=Math.min(window.devicePixelRatio||1,2);
-  canvas.width=Math.round(width*dpr);
-  canvas.height=Math.round(height*dpr);
-  const ctx=canvas.getContext("2d");
-  ctx.scale(dpr,dpr);
-
-  // A true parametric heart contour, fitted proportionally into the canvas.
-  const contour=[];
-  for(let i=0;i<=900;i++){
-    const t=(i/900)*Math.PI*2;
-    const x=16*Math.pow(Math.sin(t),3);
-    const y=13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t);
-    contour.push({x,y});
-  }
-  const xs=contour.map(p=>p.x),ys=contour.map(p=>p.y);
-  const minX=Math.min(...xs),maxX=Math.max(...xs);
-  const minY=Math.min(...ys),maxY=Math.max(...ys);
-  const scale=Math.min((width-24)/(maxX-minX),(height-22)/(maxY-minY));
-  const cx=width/2,cy=height/2;
-  const polygon=contour.map(p=>({
-    x:cx+p.x*scale,
-    y:cy-p.y*scale
-  }));
-  const top=Math.min(...polygon.map(p=>p.y));
-  const bottom=Math.max(...polygon.map(p=>p.y));
-
-  // Lay the phrases on diagonal baselines, but only keep words whose
-  // complete rotated text box fits inside the heart polygon.
-  const fontSize=Math.max(8,Math.min(11,width/34));
-  ctx.font=`600 ${fontSize}px Arial, sans-serif`;
+  // Dense typographic mosaic: staggered diagonal rows, mixed sizes and typefaces.
+  // Each phrase is measured in its own font and accepted only if its rotated
+  // bounding box fits completely inside the heart silhouette.
   ctx.textAlign="center";
   ctx.textBaseline="middle";
   const words=[];
-  const angle=-22*Math.PI/180;
-  const ux=Math.cos(angle),uy=Math.sin(angle);
-  const vx=-Math.sin(angle),vy=Math.cos(angle);
+  const baseAngle=-17*Math.PI/180;
   const pointInside=(x,y)=>{
     let inside=false;
     for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
@@ -113,31 +79,74 @@ function buildHeart(){
     }
     return inside;
   };
-  const fits=(x,y,w,h)=>{
+  const fits=(x,y,w,h,angle)=>{
+    const ux=Math.cos(angle),uy=Math.sin(angle);
+    const vx=-Math.sin(angle),vy=Math.cos(angle);
     for(const sx of [-1,1])for(const sy of [-1,1]){
       const lx=sx*w/2,ly=sy*h/2;
-      const px=x+lx*ux+ly*vx;
-      const py=y+lx*uy+ly*vy;
-      if(!pointInside(px,py))return false;
+      if(!pointInside(x+lx*ux+ly*vx,y+lx*uy+ly*vy))return false;
     }
     return pointInside(x,y);
   };
-
-  const cellW=Math.max(58,width*.19);
-  const rowGap=fontSize*1.65;
+  const families=[
+    'Georgia, "Times New Roman", serif',
+    'Arial, Helvetica, sans-serif',
+    '"Trebuchet MS", sans-serif',
+    '"Courier New", monospace',
+    'Verdana, sans-serif',
+    'cursive',
+    'Georgia, serif'
+  ];
+  const sizes=[15,13,12,11,10,9,8];
   let phraseIndex=0,row=0;
-  for(let v=-height*.44;v<=height*.44;v+=rowGap,row++){
-    const offset=(row%2)*cellW*.48;
-    for(let u=-width*.48+offset;u<=width*.48;u+=cellW){
-      const x=cx+u*ux+v*vx;
-      const y=cy+u*uy+v*vy;
-      let text=phrases[phraseIndex++%phrases.length];
-      let textWidth=ctx.measureText(text).width;
-      // Narrow edge cells are skipped rather than clipped by the heart outline.
-      if(textWidth>cellW*.94)continue;
-      if(!fits(x,y,textWidth+4,fontSize*1.45))continue;
-      const dx=(x-cx)/(width*.48),dy=(y-cy)/(height*.48);
-      words.push({x,y,text,radius:Math.sqrt(dx*dx+dy*dy)});
+  const rowGap=10.5;
+  for(let v=-height*.465;v<=height*.465;v+=rowGap,row++){
+    // Alternating offset gives the lines a tightly woven, flowing texture.
+    let u=-width*.51+((row%2)*5);
+    let guard=0;
+    while(u<width*.51&&guard++<160){
+      const phrase=phrases[phraseIndex++%phrases.length];
+      const seed=(phraseIndex*9301+row*49297)%233280/233280;
+      const preferred=sizes[Math.floor(seed*sizes.length)];
+      const fontFamily=families[Math.floor(((seed*17.31)%1)*families.length)];
+      const angle=baseAngle+((seed-.5)*.22);
+      let placed=false;
+      for(const size of [preferred,...sizes.filter(s=>s<preferred)]){
+        ctx.font=`${seed>.58?"700 ":"600 "}${size}px ${fontFamily}`;
+        const w=ctx.measureText(phrase).width;
+        const h=size*1.38;
+        const x=cx+u*Math.cos(baseAngle)+v*(-Math.sin(baseAngle));
+        const y=cy+u*Math.sin(baseAngle)+v*Math.cos(baseAngle);
+        if(w>width*.72)continue;
+        if(fits(x,y,w+2,h,angle)){
+          words.push({x,y,text:phrase,size,fontFamily,weight:seed>.58?700:600,italic:seed>.82,angle,radius:Math.hypot((x-cx)/(width*.48),(y-cy)/(height*.46))});
+          u+=w+3.2;
+          placed=true;
+          break;
+        }
+      }
+      // Small steps let the next, smaller phrase occupy narrow gaps near lobes.
+      if(!placed)u+=5.5;
+    }
+  }
+  // A second finer pass fills leftover pockets with small phrases.
+  for(let v=-height*.46;v<=height*.46;v+=8.5){
+    let u=-width*.50;
+    let guard=0;
+    while(u<width*.50&&guard++<220){
+      const phrase=phrases[phraseIndex++%phrases.length];
+      const size=8;
+      const family=families[phraseIndex%families.length];
+      const angle=baseAngle;
+      ctx.font=`600 ${size}px ${family}`;
+      const w=ctx.measureText(phrase).width;
+      const x=cx+u*Math.cos(baseAngle)+v*(-Math.sin(baseAngle));
+      const y=cy+u*Math.sin(baseAngle)+v*Math.cos(baseAngle);
+      if(w<width*.55&&fits(x,y,w+1,size*1.3,angle)){
+        const overlaps=words.some(q=>Math.abs(q.x-x)<(w+ctx.measureText(q.text).width)*.28&&Math.abs(q.y-y)<10);
+        if(!overlaps)words.push({x,y,text:phrase,size,fontFamily:family,weight:600,italic:false,angle,radius:Math.hypot((x-cx)/(width*.48),(y-cy)/(height*.46))});
+        u+=w+3;
+      }else u+=5;
     }
   }
 
@@ -191,11 +200,12 @@ function buildHeart(){
         const rgb=pale.map((v,i)=>Math.round(v+(red[i]-v)*eased));
         ctx.globalAlpha=alpha;
         ctx.fillStyle=`rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+        ctx.font=`${word.italic?"italic ":""}${word.weight} ${word.size}px ${word.fontFamily}`;
         ctx.shadowColor="#ff315d";
         ctx.shadowBlur=5+eased*5;
         ctx.save();
         ctx.translate(word.x,word.y);
-        ctx.rotate(angle);
+        ctx.rotate(word.angle);
         ctx.fillText(word.text,0,0);
         ctx.restore();
       }

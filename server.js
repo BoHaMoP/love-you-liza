@@ -170,7 +170,7 @@ bot.action("get_prediction", async (ctx) => {
 bot.action("tasks_menu", async (ctx) => {
   await ctx.answerCbQuery();
   if (!isAllowedUser(ctx)) return ctx.reply("Эта функция доступна только Кириллу и Лизе ❤️");
-  await ctx.reply("Наши задачи ❤️\\nВыбери, чьи задачи посмотреть, или поставь новую:", tasksMenuKeyboard());
+  await ctx.reply("Наши задачи ❤️\nВыбери, чьи задачи посмотреть, или поставь новую:", tasksMenuKeyboard());
 });
 
 bot.action("tasks_add_menu", async (ctx) => {
@@ -180,7 +180,7 @@ bot.action("tasks_add_menu", async (ctx) => {
   const recipientId = me === "476515161" ? "2018997626" : "476515161";
   const recipient = ALLOWED_USERS[recipientId].name;
   pendingTaskAssignments.set(me, recipientId);
-  await ctx.reply(`Что хочешь поручить ${recipient}? Напиши задачу одним сообщением.\\n\\nЧтобы отменить, отправь /cancel.`);
+  await ctx.reply(`Что хочешь поручить ${recipient}? Напиши задачу одним сообщением.\n\nЧтобы отменить, отправь /cancel.`);
 });
 
 bot.action(/^tasks_list_(2018997626|476515161)$/, async (ctx) => {
@@ -191,8 +191,8 @@ bot.action(/^tasks_list_(2018997626|476515161)$/, async (ctx) => {
     const data = await tasksRequest("/tasks?assignee_id=" + assigneeId);
     const assignee = ALLOWED_USERS[assigneeId].name;
     if (!data.tasks?.length) return ctx.reply(`У ${assignee} пока нет активных задач ❤️`, tasksMenuKeyboard());
-    const lines = data.tasks.map((task, index) => `${index + 1}. ${task.text}\\n   От: ${task.creator_name}`).join("\\n\\n");
-    await ctx.reply(`📋 Активные задачи для ${assignee}:\\n\\n${lines}\\n\\nНажми «Выполнено», когда задача будет сделана.`, taskListKeyboard(data.tasks, String(ctx.from.id)));
+    const lines = data.tasks.map((task, index) => `${index + 1}. ${task.text}\n   От: ${task.creator_name}`).join("\n\n");
+    await ctx.reply(`📋 Активные задачи для ${assignee}:\n\n${lines}\n\nНажми «Выполнено», когда задача будет сделана.`, taskListKeyboard(data.tasks, String(ctx.from.id)));
   } catch (err) {
     console.error("Could not load tasks:", err.message);
     await tasksUnavailable(ctx);
@@ -253,8 +253,8 @@ bot.on("text", async (ctx, next) => {
         assignee_name: assignee.name
       })
     });
-    await ctx.reply(`Задача для ${assignee.name} добавлена ❤️\\n\\n«${data.task.text}»`);
-    await bot.telegram.sendMessage(assigneeId, `💌 ${creator.name} поставил(а) тебе задачу:\\n\\n«${data.task.text}»`).catch(err => {
+    await ctx.reply(`Задача для ${assignee.name} добавлена ❤️\n\n«${data.task.text}»`);
+    await bot.telegram.sendMessage(assigneeId, `💌 ${creator.name} поставил(а) тебе задачу:\n\n«${data.task.text}»`).catch(err => {
       console.error("Could not notify task assignee:", err.message);
     });
   } catch (err) {

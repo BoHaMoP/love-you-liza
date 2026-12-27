@@ -5,7 +5,8 @@
   "description": "A romantic Telegram Mini App with an animated secret message and daily love letters",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test"
   },
   "dependencies": {
     "express": "^4.21.2",

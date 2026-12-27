@@ -4,13 +4,16 @@ if (tg) { tg.ready(); tg.expand(); }
 const screens = ["intro","message","heartScreen"].map(id=>document.getElementById(id));
 function show(id){
   screens.forEach(s=>s.classList.toggle("active",s.id===id));
-  if(tg?.BackButton){
-    if(id==="intro") tg.BackButton.hide();
-    else {
-      tg.BackButton.show();
-      tg.BackButton.onClick(()=>show(id==="heartScreen"?"message":"intro"));
+  try{
+    if(tg?.BackButton){
+      if(id==="intro") tg.BackButton.hide();
+      else {
+        tg.BackButton.show();
+        tg.BackButton.offClick?.();
+        tg.BackButton.onClick(()=>show(id==="heartScreen"?"message":"intro"));
+      }
     }
-  }
+  }catch(error){ console.warn("Telegram back button:",error); }
 }
 
 const soundtrack = new Audio("/angel.mp3.mp3");
@@ -39,10 +42,14 @@ soundtrack.addEventListener("timeupdate",()=>{
   else soundtrack.volume=1;
 });
 
-document.getElementById("unlock").addEventListener("click",()=>{
-  show("message");
-  startSoundtrack();
-});
+const unlockButton=document.getElementById("unlock");
+if(unlockButton){
+  unlockButton.addEventListener("click",(event)=>{
+    event.preventDefault();
+    show("message");
+    startSoundtrack();
+  });
+}
 document.getElementById("showHeart").addEventListener("click",()=>{
   show("heartScreen");
   requestAnimationFrame(buildHeart);

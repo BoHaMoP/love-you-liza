@@ -44,32 +44,29 @@ bot.command("testletter", async (ctx) => {
 
   await ctx.reply("Готовлю тестовое письмо для Лизы… 💌");
 
-  let letter;
-  let prediction;
-  try {
-    letter = await generateLetter();
-  } catch (err) {
-    console.error("Test letter generation failed:", err.message);
-    await ctx.reply("Gemini сейчас не смог подготовить письмо. Попробуй ещё раз позже.");
+  const letterSent = await generateAndSendWithRetry(
+    () => generateLetter(),
+    (text) => "🧪 Тестовое письмо\n" + text,
+    ctx.chat.id,
+    "test letter"
+  );
+  if (!letterSent) {
+    await ctx.reply("Не удалось доставить тестовое письмо после нескольких попыток.");
     return;
   }
 
-  try {
-    prediction = await generatePrediction();
-  } catch (err) {
-    console.error("Test prediction generation failed:", err.message);
-    await ctx.reply("Gemini сейчас не смог подготовить предсказание. Письмо и предсказание не отправлены.");
+  const predictionSent = await generateAndSendWithRetry(
+    () => generatePrediction(),
+    (text) => "🔮 Предсказание на сегодня\n" + text,
+    ctx.chat.id,
+    "test prediction"
+  );
+  if (!predictionSent) {
+    await ctx.reply("Письмо доставлено, но предсказание отправить не удалось.");
     return;
   }
 
-  try {
-    await bot.telegram.sendMessage(ctx.chat.id, "🧪 Тестовое письмо\n" + letter);
-    await bot.telegram.sendMessage(ctx.chat.id, "🔮 Предсказание на сегодня\n" + prediction);
-    await ctx.reply("Тестовое письмо отправлено тебе! ❤️");
-  } catch (err) {
-    console.error("Test letter delivery failed:", err.message);
-    await ctx.reply("Не удалось отправить письмо. Проверь CHAT_ID и логи Render.");
-  }
+  await ctx.reply("Оба тестовых сообщения доставлены! ❤️");
 });
 
 async function generateLetter() {
@@ -140,6 +137,25 @@ async function generatePrediction() {
   return text;
 }
 
+async function generateAndSendWithRetry(generator, formatMessage, chatId, label) {
+  const delays = [0, 5000, 15000];
+  for (let attempt = 0; attempt < delays.length; attempt++) {
+    if (delays[attempt]) await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+    try {
+      // Generate fresh content for each attempt; never resend the previous text.
+      const text = await generator();
+      const sent = await bot.telegram.sendMessage(chatId, formatMessage(text));
+      if (!sent || !sent.message_id) throw new Error("Telegram did not return a message_id");
+      console.log(`${label} accepted by Telegram; message_id=${sent.message_id}; attempt=${attempt + 1}`);
+      return true;
+    } catch (err) {
+      console.error(`${label} attempt ${attempt + 1}/${delays.length} failed:`, err.message);
+    }
+  }
+  console.error(`${label} was not confirmed by Telegram after all retry attempts.`);
+  return false;
+}
+
 let lastSentDate = null;
 
 async function sendDailyLetter() {
@@ -157,34 +173,24 @@ async function sendDailyLetter() {
 
   if (lastSentDate === kyivDate) return;
 
-  let letter;
-  let prediction;
-  try {
-    letter = await generateLetter();
-    console.log("Generated a fresh letter with Gemini.");
-  } catch (err) {
-    console.error("AI letter generation failed:", err.message);
-    console.error("Daily delivery skipped because Gemini could not generate a letter.");
-    return;
-  }
+  const letterSent = await generateAndSendWithRetry(
+    () => generateLetter(),
+    (text) => text,
+    CHAT_ID,
+    "daily love letter"
+  );
+  if (!letterSent) return;
 
-  try {
-    prediction = await generatePrediction();
-    console.log("Generated today's prediction with Gemini.");
-  } catch (err) {
-    console.error("AI prediction generation failed:", err.message);
-    console.error("Daily delivery skipped because Gemini could not generate a prediction.");
-    return;
-  }
+  const predictionSent = await generateAndSendWithRetry(
+    () => generatePrediction(),
+    (text) => "🔮 Предсказание на сегодня\n" + text,
+    CHAT_ID,
+    "daily prediction"
+  );
+  if (!predictionSent) return;
 
-  try {
-    await bot.telegram.sendMessage(CHAT_ID, letter);
-    await bot.telegram.sendMessage(CHAT_ID, "🔮 Предсказание на сегодня\n" + prediction);
-    lastSentDate = kyivDate;
-    console.log("Daily love letter sent for", kyivDate);
-  } catch (err) {
-    console.error("Could not send daily love letter:", err.message);
-  }
+  lastSentDate = kyivDate;
+  console.log("Daily letter and prediction confirmed by Telegram for", kyivDate);
 }
 
 // Every day at midnight in Kyiv. Render must keep this service running.

@@ -52,7 +52,7 @@ bot.command("testletter", async (ctx) => {
   } catch (err) {
     console.error("Test letter generation failed; using fallback:", err.message);
     const index = Math.floor(Math.random() * fallbackLetters.length);
-    letter = "💌 Почта любви\\n\\n" + fallbackLetters[index];
+    letter = "💌 Почта любви\n\n" + fallbackLetters[index];
   }
 
   try {
@@ -64,7 +64,7 @@ bot.command("testletter", async (ctx) => {
   }
 
   try {
-    await bot.telegram.sendMessage(ctx.chat.id, "🧪 Тестовое письмо\\n" + letter + "\\n\\n🔮 Предсказание на сегодня\\n" + prediction);
+    await bot.telegram.sendMessage(ctx.chat.id, "🧪 Тестовое письмо\n" + letter + "\n\n🔮 Предсказание на сегодня\n" + prediction);
     await ctx.reply("Тестовое письмо отправлено тебе! ❤️");
   } catch (err) {
     console.error("Test letter delivery failed:", err.message);
@@ -186,7 +186,7 @@ async function sendDailyLetter() {
   } catch (err) {
     console.error("AI letter generation failed; using a fallback:", err.message);
     const index = Math.floor(Math.random() * fallbackLetters.length);
-    letter = "💌 Почта любви\\n\\n" + fallbackLetters[index];
+    letter = "💌 Почта любви\n\n" + fallbackLetters[index];
   }
 
   try {
@@ -199,7 +199,7 @@ async function sendDailyLetter() {
   }
 
   try {
-    await bot.telegram.sendMessage(CHAT_ID, letter + "\\n\\n🔮 Предсказание на сегодня\\n" + prediction);
+    await bot.telegram.sendMessage(CHAT_ID, letter + "\n\n🔮 Предсказание на сегодня\n" + prediction);
     lastSentDate = kyivDate;
     console.log("Daily love letter sent for", kyivDate);
   } catch (err) {

@@ -24,6 +24,79 @@ app.get("/health", (_req, res) => res.status(200).send("ok"));
 
 const bot = new Telegraf(BOT_TOKEN);
 
+const TASKS_API_URL = (process.env.TASKS_API_URL || "").replace(/\/$/, "");
+const TASKS_API_KEY = process.env.TASKS_API_KEY || "";
+const ALLOWED_USERS = {
+  "2018997626": { name: "Лиза" },
+  "476515161": { name: "Кирилл" }
+};
+const pendingTaskAssignments = new Map();
+
+function isAllowedUser(ctx) {
+  return Boolean(ALLOWED_USERS[String(ctx.from?.id)]);
+}
+
+// Global access control: only Kirill and Liza may use the bot, and only in private chats.
+bot.use(async (ctx, next) => {
+  if (!isAllowedUser(ctx)) {
+    if (ctx.callbackQuery) {
+      await ctx.answerCbQuery("Этот бот доступен только Кириллу и Лизе ❤️").catch(() => {});
+    } else if (ctx.chat?.type === "private" && ctx.from) {
+      await ctx.reply("Извини, этот бот приватный ❤️");
+    }
+    return;
+  }
+
+  if (ctx.chat?.type !== "private") {
+    if (ctx.callbackQuery) {
+      await ctx.answerCbQuery("Используй бота в личном чате ❤️").catch(() => {});
+    }
+    return;
+  }
+
+  return next();
+});
+
+async function tasksRequest(path, options = {}) {
+  if (!TASKS_API_URL || !TASKS_API_KEY) throw new Error("Tasks API is not configured");
+  const response = await fetch(TASKS_API_URL + path, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      "X-Tasks-Key": TASKS_API_KEY,
+      ...(options.headers || {})
+    },
+    signal: AbortSignal.timeout(8000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(data.error || `Tasks API returned ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+function tasksUnavailable(ctx) {
+  return ctx.reply("Список задач временно недоступен, включи ноутбук!");
+}
+
+function tasksMenuKeyboard() {
+  return Markup.inlineKeyboard([
+    [Markup.button.callback("📋 Задачи Лизы", "tasks_list_2018997626")],
+    [Markup.button.callback("📋 Задачи Кирилла", "tasks_list_476515161")],
+    [Markup.button.callback("➕ Поставить задачу", "tasks_add_menu")]
+  ]);
+}
+
+function taskListKeyboard(tasks, viewerId) {
+  return Markup.inlineKeyboard(tasks.filter(task => String(task.assignee_id) === viewerId).map(task => [
+    Markup.button.callback("✅ Выполнено: " + task.text.slice(0, 35), "task_done_" + task.id)
+  ]));
+}
+
+
+
 app.post(WEBHOOK_PATH, async (req, res) => {
   if (req.get("X-Telegram-Bot-Api-Secret-Token") !== WEBHOOK_SECRET) {
     return res.sendStatus(403);
@@ -56,7 +129,8 @@ bot.start(async (ctx) => {
     Markup.inlineKeyboard([
       [Markup.button.webApp("❤️ Открыть секрет", WEBAPP_URL)],
       [Markup.button.callback("💌 Получить новое письмо", "get_new_letter")],
-      [Markup.button.callback("🔮 Получить предсказание", "get_prediction")]
+      [Markup.button.callback("🔮 Получить предсказание", "get_prediction")],
+      [Markup.button.callback("📋 Наши задачи", "tasks_menu")]
     ])
   );
 });
@@ -110,6 +184,103 @@ bot.action("get_prediction", async (ctx) => {
   );
   if (!sent) {
     await ctx.reply("Не получилось подготовить предсказание. Попробуй нажать кнопку ещё раз ✨");
+  }
+});
+
+
+bot.action("tasks_menu", async (ctx) => {
+  await ctx.answerCbQuery();
+  if (!isAllowedUser(ctx)) return ctx.reply("Эта функция доступна только Кириллу и Лизе ❤️");
+  await ctx.reply("Наши задачи ❤️\nВыбери, чьи задачи посмотреть, или поставь новую:", tasksMenuKeyboard());
+});
+
+bot.action("tasks_add_menu", async (ctx) => {
+  await ctx.answerCbQuery();
+  if (!isAllowedUser(ctx)) return ctx.reply("Эта функция доступна только Кириллу и Лизе ❤️");
+  const me = String(ctx.from.id);
+  const recipientId = me === "476515161" ? "2018997626" : "476515161";
+  const recipient = ALLOWED_USERS[recipientId].name;
+  pendingTaskAssignments.set(me, recipientId);
+  await ctx.reply(`Что хочешь поручить ${recipient}? Напиши задачу одним сообщением.\n\nЧтобы отменить, отправь /cancel.`);
+});
+
+bot.action(/^tasks_list_(2018997626|476515161)$/, async (ctx) => {
+  await ctx.answerCbQuery();
+  if (!isAllowedUser(ctx)) return ctx.reply("Эта функция доступна только Кириллу и Лизе ❤️");
+  const assigneeId = ctx.match[1];
+  try {
+    const data = await tasksRequest("/tasks?assignee_id=" + assigneeId);
+    const assignee = ALLOWED_USERS[assigneeId].name;
+    if (!data.tasks?.length) return ctx.reply(`У ${assignee} пока нет активных задач ❤️`, tasksMenuKeyboard());
+    const lines = data.tasks.map((task, index) => `${index + 1}. ${task.text}\n   От: ${task.creator_name}`).join("\n\n");
+    await ctx.reply(`📋 Активные задачи для ${assignee}:\n\n${lines}\n\nНажми «Выполнено», когда задача будет сделана.`, taskListKeyboard(data.tasks, String(ctx.from.id)));
+  } catch (err) {
+    console.error("Could not load tasks:", err.message);
+    await tasksUnavailable(ctx);
+  }
+});
+
+bot.action(/^task_done_(\d+)$/, async (ctx) => {
+  await ctx.answerCbQuery();
+  if (!isAllowedUser(ctx)) return ctx.reply("Эта функция доступна только Кириллу и Лизе ❤️");
+  const taskId = Number(ctx.match[1]);
+  try {
+    const result = await tasksRequest("/tasks/" + taskId, {
+      method: "DELETE",
+      body: JSON.stringify({ actor_id: String(ctx.from.id) })
+    });
+    const task = result.task;
+    await ctx.reply(`❤️ ${ALLOWED_USERS[String(ctx.from.id)].name} выполнил(а) задачу: ${task.text}`);
+    await bot.telegram.sendMessage(task.creator_id, `${ALLOWED_USERS[String(ctx.from.id)].name} выполнил(а) твою задачу: ${task.text} ❤️`).catch(err => {
+      console.error("Could not notify task creator:", err.message);
+    });
+  } catch (err) {
+    console.error("Could not complete task:", err.message);
+    if (err.status === 403) return ctx.reply("Отметить задачу выполненной может только тот, кому она поручена.");
+    if (err.status === 404) return ctx.reply("Эта задача уже выполнена или удалена.");
+    await tasksUnavailable(ctx);
+  }
+});
+
+bot.command("cancel", async (ctx) => {
+  pendingTaskAssignments.delete(String(ctx.from.id));
+  await ctx.reply("Создание задачи отменено.");
+});
+
+bot.on("text", async (ctx, next) => {
+  const userId = String(ctx.from.id);
+  const assigneeId = pendingTaskAssignments.get(userId);
+  if (!assigneeId) return next();
+  if (!isAllowedUser(ctx)) {
+    pendingTaskAssignments.delete(userId);
+    return ctx.reply("Эта функция доступна только Кириллу и Лизе ❤️");
+  }
+  const text = String(ctx.message.text || "").trim();
+  if (text.startsWith("/")) return next();
+  if (!text || text.length > 500) {
+    return ctx.reply("Напиши задачу длиной от 1 до 500 символов.");
+  }
+  pendingTaskAssignments.delete(userId);
+  const creator = ALLOWED_USERS[userId];
+  const assignee = ALLOWED_USERS[assigneeId];
+  try {
+    const data = await tasksRequest("/tasks", {
+      method: "POST",
+      body: JSON.stringify({
+        text,
+        creator_id: userId,
+        creator_name: creator.name,
+        assignee_id: assigneeId,
+        assignee_name: assignee.name
+      })
+    });
+    await ctx.reply(`Задача для ${assignee.name} добавлена ❤️\n\n«${data.task.text}»`);
+    await bot.telegram.sendMessage(assigneeId, `💌 ${creator.name} поставил(а) тебе задачу:\n\n«${data.task.text}»`).catch(err => {
+      console.error("Could not notify task assignee:", err.message);
+    });
+  } catch (err) {
+    console.error("Could not create task:", err.message);
+    await tasksUnavailable(ctx);
   }
 });
 

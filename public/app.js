@@ -1,7 +1,7 @@
 const tg = window.Telegram?.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
 
-const screens = ["intro","message","heartScreen"].map(id=>document.getElementById(id));
+const screens = ["intro","message","heartScreen","historyScreen"].map(id=>document.getElementById(id));
 function show(id){
   screens.forEach(s=>s.classList.toggle("active",s.id===id));
   try{
@@ -10,7 +10,7 @@ function show(id){
       else {
         tg.BackButton.show();
         tg.BackButton.offClick?.();
-        tg.BackButton.onClick(()=>show(id==="heartScreen"?"message":"intro"));
+        tg.BackButton.onClick(()=>show(id==="historyScreen"?"heartScreen":id==="heartScreen"?"message":"intro"));
       }
     }
   }catch(error){ console.warn("Telegram back button:",error); }
@@ -55,6 +55,8 @@ document.getElementById("showHeart").addEventListener("click",()=>{
   requestAnimationFrame(buildHeart);
 });
 document.getElementById("again").addEventListener("click",buildHeart);
+document.getElementById("openHistory").addEventListener("click",()=>show("historyScreen"));
+document.getElementById("backToHeart").addEventListener("click",()=>show("heartScreen"));
 
 const phrases=[
   "Я тебя люблю","I love you","Te amo","Je t'aime","Ich liebe dich",

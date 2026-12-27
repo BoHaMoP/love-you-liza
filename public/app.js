@@ -12,32 +12,30 @@ function show(id){
     }
   }
 }
+
 const soundtrack = new Audio("/angel.mp3.mp3");
 soundtrack.preload = "auto";
 soundtrack.volume = 0;
 let soundtrackStarted = false;
-
 async function startSoundtrack(){
   if(soundtrackStarted)return;
-  soundtrackStarted = true;
+  soundtrackStarted=true;
   try{
-    soundtrack.currentTime = 170; // 02:50
+    soundtrack.currentTime=170;
     await soundtrack.play();
   }catch(error){
-    soundtrackStarted = false;
-    console.warn("Soundtrack could not start:", error);
+    soundtrackStarted=false;
+    console.warn("Soundtrack could not start:",error);
   }
 }
 soundtrack.addEventListener("timeupdate",()=>{
   const t=soundtrack.currentTime;
-  if(t>=230){ // stop at 03:50
+  if(t>=230){
     soundtrack.pause();
     soundtrack.currentTime=230;
     soundtrack.volume=0;
-    return;
-  }
-  if(t<172) soundtrack.volume=Math.min(1,(t-170)/2);
-  else if(t>226) soundtrack.volume=Math.max(0,(230-t)/4);
+  }else if(t<172)soundtrack.volume=Math.min(1,(t-170)/2);
+  else if(t>226)soundtrack.volume=Math.max(0,(230-t)/4);
   else soundtrack.volume=1;
 });
 
@@ -63,7 +61,33 @@ const phrases=[
   "Main tumse pyar karta hoon","Ik zie je graag","S'agapo","愛してるよ"
 ];
 
+let animationFrame=0;
+function buildHeart(){
+  const root=document.getElementById("heart");
+  root.innerHTML="";
+  const canvas=document.createElement("canvas");
+  canvas.className="heart-canvas";
+  root.appendChild(canvas);
+  const width=root.clientWidth,height=root.clientHeight;
+  if(!width||!height)return;
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  canvas.width=Math.round(width*dpr);
+  canvas.height=Math.round(height*dpr);
+  const ctx=canvas.getContext("2d");
+  ctx.scale(dpr,dpr);
 
+  const contour=[];
+  for(let i=0;i<=900;i++){
+    const t=(i/900)*Math.PI*2;
+    contour.push({
+      x:16*Math.pow(Math.sin(t),3),
+      y:13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t)
+    });
+  }
+  const xs=contour.map(p=>p.x),ys=contour.map(p=>p.y);
+  const scale=Math.min((width-24)/(Math.max(...xs)-Math.min(...xs)),(height-22)/(Math.max(...ys)-Math.min(...ys)));
+  const cx=width/2,cy=height/2;
+  const polygon=contour.map(p=>({x:cx+p.x*scale,y:cy-p.y*scale}));
   // Dense typographic mosaic: staggered diagonal rows, mixed sizes and typefaces.
   // Each phrase is measured in its own font and accepted only if its rotated
   // bounding box fits completely inside the heart silhouette.

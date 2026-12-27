@@ -55,7 +55,24 @@ document.getElementById("showHeart").addEventListener("click",()=>{
   requestAnimationFrame(buildHeart);
 });
 document.getElementById("again").addEventListener("click",buildHeart);
-document.getElementById("openHistory").addEventListener("click",()=>show("historyScreen"));
+
+const photoGallery=document.getElementById("photoGallery");
+let galleryBuilt=false;
+function buildGallery(){
+  if(galleryBuilt||!photoGallery)return;
+  galleryBuilt=true;
+  for(let i=1;i<=14;i++){
+    const img=document.createElement("img");
+    img.src=`/photos/${String(i).padStart(2,"0")}.jpg`;
+    img.alt=`Наше воспоминание ${i}`;
+    img.loading=i<=2?"eager":"lazy";
+    img.decoding="async";
+    img.style.animationDelay=`${(i-1)*0.65}s`;
+    photoGallery.appendChild(img);
+  }
+}
+
+document.getElementById("openHistory").addEventListener("click",()=>{buildGallery();show("historyScreen")});
 document.getElementById("backToHeart").addEventListener("click",()=>show("heartScreen"));
 
 // Photos are uploaded to public/photos/ as 01.jpg ... 14.jpg.

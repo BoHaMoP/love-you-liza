@@ -58,6 +58,27 @@ document.getElementById("again").addEventListener("click",buildHeart);
 document.getElementById("openHistory").addEventListener("click",()=>show("historyScreen"));
 document.getElementById("backToHeart").addEventListener("click",()=>show("heartScreen"));
 
+// Photos are uploaded to public/photos/ as 01.jpg ... 14.jpg.
+// The sequence is deliberately shuffled so moments from the same trip
+// are interspersed instead of appearing as one consecutive group.
+const storyPhotos = Array.from({length:14},(_,i)=>`/photos/${String(i+1).padStart(2,"0")}.jpg`);
+let storyGalleryBuilt = false;
+function buildStoryGallery(){
+  if(storyGalleryBuilt)return;
+  const gallery=document.getElementById("photoGallery");
+  storyPhotos.forEach((src,index)=>{
+    const img=document.createElement("img");
+    img.src=src;
+    img.alt="Наш общий момент";
+    img.loading=index<3?"eager":"lazy";
+    img.decoding="async";
+    img.style.animationDelay=`${index*0.58}s`;
+    gallery.appendChild(img);
+  });
+  storyGalleryBuilt=true;
+}
+document.getElementById("openHistory").addEventListener("click",buildStoryGallery);
+
 const phrases=[
   "Я тебя люблю","I love you","Te amo","Je t'aime","Ich liebe dich",
   "Ti amo","愛してる","사랑해","Seni seviyorum","Anh yêu em",

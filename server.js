@@ -56,7 +56,7 @@ bot.command("testletter", async (ctx) => {
   }
 
   try {
-    await bot.telegram.sendMessage(CHAT_ID, "🧪 Тестовое письмо\\n\\n" + letter);
+    await bot.telegram.sendMessage(ctx.chat.id, "🧪 Тестовое письмо\\n\\n" + letter);
     await ctx.reply("Тестовое письмо отправлено Лизе! ❤️");
   } catch (err) {
     console.error("Test letter delivery failed:", err.message);

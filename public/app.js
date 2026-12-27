@@ -15,50 +15,68 @@ function show(id) {
 document.getElementById("unlock").addEventListener("click", () => show("message"));
 document.getElementById("showHeart").addEventListener("click", () => {
   show("heartScreen");
-  buildHeart();
+  requestAnimationFrame(buildHeart);
 });
 document.getElementById("again").addEventListener("click", buildHeart);
 
 const phrases = [
   "Я тебя люблю", "I love you", "Je t’aime", "Te amo", "Ti amo",
-  "Ich liebe dich", "愛してる", "사랑해", "Я кохаю тебе", "Люблю тебя",
-  "Miłość", "Ik hou van jou", "Te quiero", "Seni seviyorum",
-  "You are my favorite", "Ты моё счастье", "Моє сонце", "Meu amor",
-  "愛してるよ", "Forever yours"
+  "Люблю тебя", "愛してる", "사랑해", "Я кохаю", "Miłość",
+  "Te quiero", "Seni seviyorum", "Meu amor", "Моє сонце"
 ];
 
-// In screen coordinates Y grows downward, so invert it to keep
-// the heart's lobes at the top and its point at the bottom.
-function insideHeart(x, y) {
-  const X = (x - 0.5) * 2.25;
-  const Y = (0.48 - y) * 2.25;
-  return Math.pow(X * X + Y * Y - 1, 3) - X * X * Math.pow(Y, 3) <= 0;
+// A classic parametric heart outline: two rounded lobes and a bottom point.
+function heartPolygon() {
+  const points = [];
+  for (let i = 0; i <= 240; i++) {
+    const t = (Math.PI * 2 * i) / 240;
+    const x = 16 * Math.pow(Math.sin(t), 3);
+    const y = 13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t);
+    points.push({ x, y });
+  }
+  return points;
+}
+
+function pointInPolygon(x, y, polygon) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i], b = polygon[j];
+    const crosses = ((a.y > y) !== (b.y > y)) &&
+      (x < (b.x - a.x) * (y - a.y) / ((b.y - a.y) || 1e-9) + a.x);
+    if (crosses) inside = !inside;
+  }
+  return inside;
 }
 
 function buildHeart() {
   const root = document.getElementById("heart");
+  if (!root) return;
   root.innerHTML = "";
-  const w = root.clientWidth;
-  const h = root.clientHeight;
-  const points = [];
+  const w = root.clientWidth, h = root.clientHeight;
+  if (!w || !h) return;
 
-  for (let y = 0.04; y < 0.96; y += 0.035) {
-    for (let x = 0.025; x < 0.98; x += 0.035) {
-      if (insideHeart(x, y)) points.push({ x: x * w, y: y * h });
+  const polygon = heartPolygon();
+  const scale = Math.min((w - 18) / 32, (h - 18) / 29);
+  const cx = w / 2, cy = h / 2 + scale * 2;
+  const phraseWidth = 44;
+  let row = 0;
+
+  // Scan the actual heart silhouette in horizontal rows, then place
+  // short love phrases only where the point-in-polygon test is true.
+  for (let py = -16; py <= 12; py += 1.35) {
+    const screenY = cy - py * scale;
+    for (let px = -16; px <= 16; px += phraseWidth / scale) {
+      if (!pointInPolygon(px, py, polygon)) continue;
+      const el = document.createElement("span");
+      el.className = "word";
+      el.textContent = phrases[(row + Math.floor((px + 16) / (phraseWidth / scale))) % phrases.length];
+      el.style.left = `${cx + px * scale}px`;
+      el.style.top = `${screenY}px`;
+      el.style.animationDelay = `${(row % 12) * 22}ms`;
+      root.appendChild(el);
     }
+    row++;
   }
-
-  points.sort((a, b) => a.y - b.y || a.x - b.x);
-  points.forEach((p, i) => {
-    const el = document.createElement("span");
-    el.className = "word";
-    el.textContent = phrases[i % phrases.length];
-    el.style.left = `${p.x}px`;
-    el.style.top = `${p.y}px`;
-    el.style.animationDelay = `${(i % 45) * 14}ms`;
-    el.style.opacity = 0.78 + Math.random() * 0.22;
-    root.appendChild(el);
-  });
 }
 
 window.addEventListener("resize", () => {

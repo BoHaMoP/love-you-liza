@@ -1,0 +1,14 @@
+{
+  "name": "love-you-liza-task-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Private SQLite task API for the Love Mail Telegram bot",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "better-sqlite3": "^11.8.1"
+  }
+}

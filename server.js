@@ -45,7 +45,6 @@ bot.telegram.setMyCommands([
   { command: "start", description: "Открыть главное меню ❤️" },
   { command: "newletter", description: "Получить новое письмо 💌" },
   { command: "prediction", description: "Получить предсказание 🔮" },
-  { command: "status", description: "Проверить работу бота 🩺" },
 ]).catch((err) => {
   console.error("Could not register bot menu commands:", err.message);
 });
@@ -63,39 +62,9 @@ bot.start(async (ctx) => {
 });
 
 bot.command("help", (ctx) =>
-  ctx.reply("Команды бота:\n/start — главное меню ❤️\n/newletter — новое письмо 💌\n/prediction — предсказание 🔮\n/status — проверка работы бота 🩺")
+  ctx.reply("Отправь /start, чтобы получить кнопку с секретным посланием ❤️")
 );
 
-bot.command("status", async (ctx) => {
-  const allowedChatIds = ["476515161", "2018997626"];
-  if (!allowedChatIds.includes(String(ctx.chat.id)) || ctx.chat.type !== "private") {
-    return ctx.reply("Эта команда доступна только владельцам бота.");
-  }
-
-  const kyivTime = new Intl.DateTimeFormat("ru-RU", {
-    timeZone: "Europe/Kyiv",
-    dateStyle: "short",
-    timeStyle: "medium"
-  }).format(new Date());
-
-  const lines = [
-    "🩺 Проверка Почты любви",
-    "",
-    "✅ Telegram-команда получена",
-    "✅ Node.js сервер отвечает",
-    `${GEMINI_API_KEY ? "✅" : "⚠️"} Gemini API key: ${GEMINI_API_KEY ? "настроен" : "не настроен"}`,
-    `${RENDER_EXTERNAL_URL ? "✅" : "⚠️"} Render URL: ${RENDER_EXTERNAL_URL ? "настроен" : "не настроен"}`,
-    `${CHAT_ID ? "✅" : "⚠️"} CHAT_ID для ежедневной отправки: ${CHAT_ID ? "настроен" : "не настроен"}`,
-    "",
-    `🕒 Время сервера: ${kyivTime}`,
-    `⏱️ Время работы процесса: ${Math.floor(process.uptime() / 60)} мин.`,
-    "",
-    "Это проверка без генерации и отправки письма Лизе."
-  ];
-
-  console.log(`Status command requested by chat ${ctx.chat.id}`);
-  await ctx.reply(lines.join("\n"));
-});
 
 bot.command("newletter", async (ctx) => {
   await ctx.reply("Готовлю для тебя новое письмо… 💌");

@@ -29,3 +29,17 @@ h2 em{font-style:normal;color:#ff789b}
 .final-copy{font-size:13px;color:#c9aab6;margin:9px 0}
 .text-btn{border:0;background:none;color:#d88ca3;padding:12px;font-size:12px;cursor:pointer}
 @media(max-height:650px){.screen{min-height:calc(100dvh - 35px)}.orb{margin:18px 0}.terminal{padding:10px 14px}.main-btn{margin-top:18px}#heart{height:45vh}}
+
+.history-cta{white-space:normal;line-height:1.55;letter-spacing:.055em;margin-top:14px;padding:15px 18px;max-width:330px}
+.history-cta span{font-size:17px;margin-left:6px}
+.history-screen{justify-content:flex-start;overflow-y:auto;max-height:calc(100dvh - 30px);padding:34px 8px 56px;scrollbar-width:none}
+.history-screen::-webkit-scrollbar{display:none}
+.history-title{font-size:clamp(38px,10vw,54px);margin:34px 0 10px;color:#fff}
+.history-title span{color:#ff789b}
+.history-intro{font-size:14px;color:#c9aab6;margin:0 0 24px}
+.photo-gallery{width:100%;display:flex;flex-direction:column;align-items:center;gap:18px;padding:6px 0 24px}
+.photo-gallery img{display:block;width:min(100%,360px);height:auto;max-height:65vh;object-fit:cover;border-radius:15px;border:1px solid #8f435e;box-shadow:0 12px 35px #0008;opacity:0;transform:translateY(18px) scale(.98);animation:photoReveal .9s ease forwards}
+.photo-gallery img:nth-child(even){width:min(88%,330px)}
+@keyframes photoReveal{to{opacity:1;transform:translateY(0) scale(1)}}
+.history-ending{max-width:340px;margin:20px auto 18px;color:#ffb1c4;font-family:Georgia,serif;font-style:italic;font-size:clamp(19px,5vw,23px);line-height:1.55;text-align:center}
+@media(max-height:650px){.history-screen{padding-top:18px}}

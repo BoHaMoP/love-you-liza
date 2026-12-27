@@ -63,7 +63,7 @@ function buildHeart(){
   const top=Math.min(...polygon.map(p=>p.y));
   const bottom=Math.max(...polygon.map(p=>p.y));
 
-  // Intersect horizontal scanlines with the outline: every row gets exact heart-shaped bounds.
+  // Place phrases inside the exact heart silhouette, row by row.
   const fontSize=Math.max(7.5,Math.min(10.5,width/37));
   ctx.font=`600 ${fontSize}px Arial, sans-serif`;
   const words=[];
@@ -98,27 +98,61 @@ function buildHeart(){
     let x=left+(available-used)/2;
     for(const item of line){
       const centerX=x+item.width/2;
-      // Gentle center-out reveal with a little variation, never a typing/cursor effect.
-      const distance=Math.abs(y-cy)+Math.abs(centerX-cx)*.42;
-      const seed=(words.length*0.61803398875)%1;
-      const variation=((seed*997)%1)*520;
-      words.push({x,y,text:item.text,delay:distance*2.2+variation});
+      const dx=(centerX-cx)/(width*.46);
+      const dy=(y-cy)/(height*.46);
+      const radius=Math.sqrt(dx*dx+dy*dy);
+      const angle=(Math.atan2(dy,dx)+Math.PI*2)%(Math.PI*2);
+      words.push({x,y,text:item.text,radius,angle});
       x+=item.width+fontSize*.72;
     }
   }
 
-  const started=performance.now();
-  const fadeDuration=850,colorDuration=1900;
-  const total=Math.max(...words.map(w=>w.delay))+fadeDuration+colorDuration;
-  const pale=[255,244,248],red=[239,55,103];
+  // First trace the heart's outline in one continuous clockwise motion,
+  // starting at the top-center notch. Then let the words bloom from the
+  // center in gentle expanding rings to fill the inside.
+  const outlineDuration=2600;
+  const outlineStart=performance.now();
+  const outlineLength=polygon.reduce((sum,p,i)=>{
+    const next=polygon[(i+1)%polygon.length];
+    return sum+Math.hypot(next.x-p.x,next.y-p.y);
+  },0);
+  const fillWords=[...words].sort((a,b)=>{
+    if(Math.abs(a.radius-b.radius)>.035)return a.radius-b.radius;
+    return a.angle-b.angle;
+  });
+  const fadeDuration=1000;
+  const ringDelay=1050;
+  const maxRadius=Math.max(...fillWords.map(w=>w.radius),1);
+  const fillDuration=maxRadius*ringDelay+fadeDuration;
+  const total=outlineDuration+fillDuration;
+  const pale=[255,249,251],red=[239,55,103];
+
   function animate(now){
     ctx.clearRect(0,0,width,height);
-    const elapsed=now-started;
-    for(const word of words){
-      const local=elapsed-word.delay;
+    const elapsed=now-outlineStart;
+
+    // Draw a fine luminous contour, clockwise from the upper cleft.
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(polygon[0].x,polygon[0].y);
+    for(let i=1;i<polygon.length;i++)ctx.lineTo(polygon[i].x,polygon[i].y);
+    ctx.closePath();
+    ctx.strokeStyle="#ff668d";
+    ctx.lineWidth=1.15;
+    ctx.shadowColor="#ff315d";
+    ctx.shadowBlur=12;
+    ctx.setLineDash([outlineLength,outlineLength]);
+    ctx.lineDashOffset=outlineLength*(1-Math.min(1,elapsed/outlineDuration));
+    ctx.stroke();
+    ctx.restore();
+
+    // Once the outline is complete, reveal the phrases in expanding rings.
+    const fillElapsed=elapsed-outlineDuration;
+    for(const word of fillWords){
+      const local=fillElapsed-word.radius*ringDelay;
       if(local<=0)continue;
       const alpha=Math.min(1,local/fadeDuration);
-      const mix=Math.max(0,Math.min(1,(local-120)/colorDuration));
+      const mix=Math.max(0,Math.min(1,(local-120)/1900));
       const eased=mix*mix*(3-2*mix);
       const rgb=pale.map((v,i)=>Math.round(v+(red[i]-v)*eased));
       ctx.globalAlpha=alpha;

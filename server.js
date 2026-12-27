@@ -64,7 +64,8 @@ bot.command("testletter", async (ctx) => {
   }
 
   try {
-    await bot.telegram.sendMessage(ctx.chat.id, "🧪 Тестовое письмо\n" + letter + "\n\n🔮 Предсказание на сегодня\n" + prediction);
+    await bot.telegram.sendMessage(ctx.chat.id, "🧪 Тестовое письмо\n" + letter);
+    await bot.telegram.sendMessage(ctx.chat.id, "🔮 Предсказание на сегодня\n" + prediction);
     await ctx.reply("Тестовое письмо отправлено тебе! ❤️");
   } catch (err) {
     console.error("Test letter delivery failed:", err.message);
@@ -199,7 +200,8 @@ async function sendDailyLetter() {
   }
 
   try {
-    await bot.telegram.sendMessage(CHAT_ID, letter + "\n\n🔮 Предсказание на сегодня\n" + prediction);
+    await bot.telegram.sendMessage(CHAT_ID, letter);
+    await bot.telegram.sendMessage(CHAT_ID, "🔮 Предсказание на сегодня\n" + prediction);
     lastSentDate = kyivDate;
     console.log("Daily love letter sent for", kyivDate);
   } catch (err) {

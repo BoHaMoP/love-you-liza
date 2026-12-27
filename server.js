@@ -18,7 +18,7 @@ app.use(express.static("public"));
 app.get("/health", (_req, res) => res.status(200).send("ok"));
 
 const bot = new Telegraf(BOT_TOKEN);
-bot.telegram.setMyName("Елизавета").catch((err) => {
+bot.telegram.setMyName("Почта любви").catch((err) => {
   console.error("Could not update Telegram bot name:", err.message);
 });
 

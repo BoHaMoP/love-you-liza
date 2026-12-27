@@ -56,33 +56,13 @@ document.getElementById("showHeart").addEventListener("click",()=>{
 });
 document.getElementById("again").addEventListener("click",buildHeart);
 
-const photoGallery=document.getElementById("photoGallery");
-let galleryBuilt=false;
-function buildGallery(){
-  if(galleryBuilt||!photoGallery)return;
-  galleryBuilt=true;
-  for(let i=1;i<=14;i++){
-    const img=document.createElement("img");
-    img.src=`/photos/${String(i).padStart(2,"0")}.jpg`;
-    img.alt=`Наше воспоминание ${i}`;
-    img.loading=i<=2?"eager":"lazy";
-    img.decoding="async";
-    img.style.animationDelay=`${(i-1)*0.65}s`;
-    photoGallery.appendChild(img);
-  }
-}
 
-document.getElementById("openHistory").addEventListener("click",()=>{buildGallery();show("historyScreen")});
-document.getElementById("backToHeart").addEventListener("click",()=>show("heartScreen"));
-
-// Photos are uploaded to public/photos/ as 01.jpg ... 14.jpg.
-// The sequence is deliberately shuffled so moments from the same trip
-// are interspersed instead of appearing as one consecutive group.
 const storyPhotos = Array.from({length:14},(_,i)=>`/photos/${String(i+1).padStart(2,"0")}.jpg`);
 let storyGalleryBuilt = false;
 function buildStoryGallery(){
   if(storyGalleryBuilt)return;
   const gallery=document.getElementById("photoGallery");
+  gallery.replaceChildren();
   storyPhotos.forEach((src,index)=>{
     const img=document.createElement("img");
     img.src=src;
@@ -94,7 +74,11 @@ function buildStoryGallery(){
   });
   storyGalleryBuilt=true;
 }
-document.getElementById("openHistory").addEventListener("click",buildStoryGallery);
+document.getElementById("openHistory").addEventListener("click",()=>{
+  buildStoryGallery();
+  show("historyScreen");
+});
+document.getElementById("backToHeart").addEventListener("click",()=>show("heartScreen"));
 
 const phrases=[
   "Я тебя люблю","I love you","Te amo","Je t'aime","Ich liebe dich",
@@ -230,6 +214,8 @@ function buildHeart(){
   const maxRadius=Math.max(...fillWords.map(w=>w.radius),1);
   const fillStartDelay=650;
   const total=outlineDuration+fillStartDelay+maxRadius*ringDelay+fadeDuration;
+  const historyButton=document.getElementById("openHistory");
+  historyButton.hidden=true;
   const pale=[255,250,252],red=[239,55,103];
 
   function animate(now){
@@ -284,7 +270,12 @@ function buildHeart(){
     }
     ctx.globalAlpha=1;
     ctx.shadowBlur=0;
-    if(elapsed<total)animationFrame=requestAnimationFrame(animate);
+    if(elapsed<total){
+      animationFrame=requestAnimationFrame(animate);
+    }else{
+      historyButton.hidden=false;
+      historyButton.classList.add("history-ready");
+    }
   }
   cancelAnimationFrame(animationFrame);
   animationFrame=requestAnimationFrame(animate);

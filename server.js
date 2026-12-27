@@ -1,12 +1,16 @@
 const express = require("express");
 const { Telegraf, Markup } = require("telegraf");
 const cron = require("node-cron");
+const crypto = require("crypto");
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
 const WEBAPP_URL = process.env.WEBAPP_URL;
 const CHAT_ID = process.env.CHAT_ID;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const PORT = process.env.PORT || 3000;
+const RENDER_EXTERNAL_URL = process.env.RENDER_EXTERNAL_URL;
+const WEBHOOK_PATH = "/telegram/webhook";
+const WEBHOOK_SECRET = crypto.createHash("sha256").update(BOT_TOKEN || "").digest("hex");
 
 if (!BOT_TOKEN || !WEBAPP_URL) {
   console.error("Set BOT_TOKEN and WEBAPP_URL environment variables.");
@@ -14,10 +18,25 @@ if (!BOT_TOKEN || !WEBAPP_URL) {
 }
 
 const app = express();
+app.use(express.json());
 app.use(express.static("public"));
 app.get("/health", (_req, res) => res.status(200).send("ok"));
 
 const bot = new Telegraf(BOT_TOKEN);
+
+app.post(WEBHOOK_PATH, async (req, res) => {
+  if (req.get("X-Telegram-Bot-Api-Secret-Token") !== WEBHOOK_SECRET) {
+    return res.sendStatus(403);
+  }
+
+  try {
+    await bot.handleUpdate(req.body);
+    return res.sendStatus(200);
+  } catch (err) {
+    console.error("Telegram webhook update failed:", err);
+    return res.sendStatus(500);
+  }
+});
 bot.telegram.setMyName("Почта любви").catch((err) => {
   console.error("Could not update Telegram bot name:", err.message);
 });
@@ -221,8 +240,19 @@ async function sendDailyLetter() {
 // Every day at midnight in Kyiv. Render must keep this service running.
 cron.schedule("0 0 * * *", sendDailyLetter, { timezone: "Europe/Kyiv" });
 
-app.listen(PORT, () => console.log(`Server listening on ${PORT}`));
+const server = app.listen(PORT, () => {
+  console.log(`Server listening on ${PORT}`);
 
-bot.launch().then(() => console.log("Telegram bot is running"));
-process.once("SIGINT", () => bot.stop("SIGINT"));
-process.once("SIGTERM", () => bot.stop("SIGTERM"));
+  if (!RENDER_EXTERNAL_URL) {
+    console.error("RENDER_EXTERNAL_URL is missing; cannot configure Telegram webhook.");
+    return;
+  }
+
+  const webhookUrl = RENDER_EXTERNAL_URL.replace(/\\/$/, "") + WEBHOOK_PATH;
+  bot.telegram.setWebhook(webhookUrl, { secret_token: WEBHOOK_SECRET })
+    .then(() => console.log("Telegram webhook configured:", webhookUrl))
+    .catch((err) => console.error("Could not configure Telegram webhook:", err));
+});
+
+process.once("SIGINT", () => server.close(() => process.exit(0)));
+process.once("SIGTERM", () => server.close(() => process.exit(0)));

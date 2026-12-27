@@ -46,17 +46,25 @@ bot.command("testletter", async (ctx) => {
   await ctx.reply("Готовлю тестовое письмо для Лизы… 💌");
 
   let letter;
+  let prediction;
   try {
     letter = await generateLetter();
-    console.log("Test letter generated with Gemini.");
   } catch (err) {
-    console.error("Test AI generation failed; using fallback:", err.message);
+    console.error("Test letter generation failed; using fallback:", err.message);
     const index = Math.floor(Math.random() * fallbackLetters.length);
-    letter = "💌 Почта любви\n\n" + fallbackLetters[index];
+    letter = "💌 Почта любви\\n\\n" + fallbackLetters[index];
   }
 
   try {
-    await bot.telegram.sendMessage(ctx.chat.id, "🧪 Тестовое письмо\n" + letter);
+    prediction = await generatePrediction();
+  } catch (err) {
+    console.error("Test prediction generation failed; using fallback:", err.message);
+    const index = Math.floor(Math.random() * fallbackPredictions.length);
+    prediction = fallbackPredictions[index];
+  }
+
+  try {
+    await bot.telegram.sendMessage(ctx.chat.id, "🧪 Тестовое письмо\\n" + letter + "\\n\\n🔮 Предсказание на сегодня\\n" + prediction);
     await ctx.reply("Тестовое письмо отправлено тебе! ❤️");
   } catch (err) {
     console.error("Test letter delivery failed:", err.message);
@@ -72,6 +80,17 @@ const fallbackLetters = [
   "Я не обещаю быть идеальным, но обещаю снова и снова выбирать тебя, заботиться о тебе и находить причины улыбаться вместе. Люблю. ❤️",
   "Знаешь, что у меня получается лучше всего? Находить новые причины влюбляться в тебя. И сегодня их снова достаточно. 😘",
   "Пусть завтра будет лёгким, день — добрым, а настроение — прекрасным. И помни: есть человек, который очень тобой дорожит. Это я. 💗"
+];
+
+const fallbackPredictions = [
+  "Сегодня тебя ждёт приятный момент, который поднимет настроение. ❤️",
+  "День принесёт хороший повод улыбнуться — не пропусти его.",
+  "Сегодня всё сложится особенно удачно в одном маленьком, но важном для тебя деле.",
+  "Тебя ждёт тёплый разговор или неожиданное приятное сообщение. 💌",
+  "Сегодня отличный день, чтобы немного побаловать себя и никуда не спешить.",
+  "В этот день рядом окажется человек, который сделает его чуточку лучше.",
+  "Сегодняшний день подарит тебе повод гордиться собой. ✨",
+  "Тебя ждёт маленькая радость, которая появится совсем неожиданно."
 ];
 
 async function generateLetter() {
@@ -104,6 +123,44 @@ async function generateLetter() {
   return "💌 Почта любви\n\n" + text;
 }
 
+
+async function generatePrediction() {
+  if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
+
+  const today = new Intl.DateTimeFormat("ru-RU", {
+    timeZone: "Europe/Kyiv",
+    weekday: "long",
+    day: "numeric",
+    month: "long"
+  }).format(new Date());
+
+  const response = await fetch(
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(GEMINI_API_KEY),
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{
+          parts: [{
+            text: "Составь одно короткое позитивное развлекательное предсказание для девушки по имени Лиза на текущий день (" + today + "). Язык: русский. 1–2 предложения. Каждый раз выбирай новую тему и формулировку: приятная неожиданность, удача в небольшом деле, хорошее настроение, интересная встреча, вдохновение, отдых или маленькая радость. Предсказание должно звучать естественно, тепло и конкретно, но не обещать гарантированных событий и не касаться здоровья, денег, опасностей или серьёзных жизненных решений. Никаких подсказок, пояснений, обращений от имени Кирилла или дополнительных комментариев. Без заголовка и кавычек. Только текст предсказания."
+          }]
+        }],
+        generationConfig: { temperature: 1.1, maxOutputTokens: 100 }
+      })
+    }
+  );
+
+  if (!response.ok) {
+    const details = await response.text();
+    throw new Error("Gemini prediction error " + response.status + ": " + details.slice(0, 400));
+  }
+
+  const data = await response.json();
+  const text = data.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("").trim();
+  if (!text) throw new Error("Gemini returned an empty prediction");
+  return text;
+}
+
 let lastSentDate = null;
 
 async function sendDailyLetter() {
@@ -122,17 +179,27 @@ async function sendDailyLetter() {
   if (lastSentDate === kyivDate) return;
 
   let letter;
+  let prediction;
   try {
     letter = await generateLetter();
     console.log("Generated a fresh letter with Gemini.");
   } catch (err) {
-    console.error("AI generation failed; using a fallback letter:", err.message);
+    console.error("AI letter generation failed; using a fallback:", err.message);
     const index = Math.floor(Math.random() * fallbackLetters.length);
-    letter = "💌 Почта любви\n\n" + fallbackLetters[index];
+    letter = "💌 Почта любви\\n\\n" + fallbackLetters[index];
   }
 
   try {
-    await bot.telegram.sendMessage(CHAT_ID, letter);
+    prediction = await generatePrediction();
+    console.log("Generated today's prediction with Gemini.");
+  } catch (err) {
+    console.error("AI prediction generation failed; using a fallback:", err.message);
+    const index = Math.floor(Math.random() * fallbackPredictions.length);
+    prediction = fallbackPredictions[index];
+  }
+
+  try {
+    await bot.telegram.sendMessage(CHAT_ID, letter + "\\n\\n🔮 Предсказание на сегодня\\n" + prediction);
     lastSentDate = kyivDate;
     console.log("Daily love letter sent for", kyivDate);
   } catch (err) {

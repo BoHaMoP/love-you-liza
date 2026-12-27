@@ -52,11 +52,11 @@ bot.command("testletter", async (ctx) => {
   } catch (err) {
     console.error("Test AI generation failed; using fallback:", err.message);
     const index = Math.floor(Math.random() * fallbackLetters.length);
-    letter = "💌 Почта любви\\n\\n" + fallbackLetters[index];
+    letter = "💌 Почта любви\n\n" + fallbackLetters[index];
   }
 
   try {
-    await bot.telegram.sendMessage(ctx.chat.id, "🧪 Тестовое письмо\\n\\n" + letter);
+    await bot.telegram.sendMessage(ctx.chat.id, "🧪 Тестовое письмо\n" + letter);
     await ctx.reply("Тестовое письмо отправлено тебе! ❤️");
   } catch (err) {
     console.error("Test letter delivery failed:", err.message);

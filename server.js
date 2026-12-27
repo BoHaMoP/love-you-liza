@@ -100,27 +100,27 @@ bot.command("testletter", async (ctx) => {
     return;
   }
 
-  await ctx.reply("Готовлю тестовое письмо для Лизы… 💌");
+  await ctx.reply("Отправляю Лизе тестовое письмо и предсказание… 💌");
 
   const letterSent = await generateAndSendWithRetry(
     () => generateLetter(),
     (text) => "🧪 Тестовое письмо\n" + text,
-    ctx.chat.id,
+    CHAT_ID,
     "test letter"
   );
   if (!letterSent) {
-    await ctx.reply("Не удалось доставить тестовое письмо после нескольких попыток.");
+    await ctx.reply("Не удалось доставить тестовое письмо Лизе после нескольких попыток.");
     return;
   }
 
   const predictionSent = await generateAndSendWithRetry(
     () => generatePrediction(),
     (text) => "🔮 Предсказание на сегодня\n" + text,
-    ctx.chat.id,
+    CHAT_ID,
     "test prediction"
   );
   if (!predictionSent) {
-    await ctx.reply("Письмо доставлено, но предсказание отправить не удалось.");
+    await ctx.reply("Письмо доставлено Лизе, но предсказание отправить не удалось.");
     return;
   }
 

@@ -80,7 +80,7 @@ bot.command("prediction", async (ctx) => {
   await ctx.reply("Готовлю твоё предсказание… 🔮");
   const sent = await generateAndSendWithRetry(
     () => generatePrediction(),
-    (text) => "🔮 Предсказание на сегодня\\n" + text,
+    (text) => "🔮 Предсказание на сегодня\n" + text,
     ctx.chat.id,
     "menu prediction"
   );
@@ -104,7 +104,7 @@ bot.action("get_prediction", async (ctx) => {
   await ctx.answerCbQuery("Заглядываю в твоё предсказание… 🔮");
   const sent = await generateAndSendWithRetry(
     () => generatePrediction(),
-    (text) => "🔮 Предсказание на сегодня\\n" + text,
+    (text) => "🔮 Предсказание на сегодня\n" + text,
     ctx.chat.id,
     "on-demand prediction"
   );

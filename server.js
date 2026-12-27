@@ -26,7 +26,6 @@ bot.telegram.setMyCommands([
   { command: "start", description: "Открыть главное меню ❤️" },
   { command: "newletter", description: "Получить новое письмо 💌" },
   { command: "prediction", description: "Получить предсказание 🔮" },
-  { command: "help", description: "Помощь" }
 ]).catch((err) => {
   console.error("Could not register bot menu commands:", err.message);
 });

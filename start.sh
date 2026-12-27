@@ -12,7 +12,6 @@ tailscaled \
   --state=mem: \
   --socket=/var/run/tailscale/tailscaled.sock \
   --tun=userspace-networking \
-  --socks5-server=127.0.0.1:1055 \
   --outbound-http-proxy-listen=127.0.0.1:1055 &
 
 TAILSCALED_PID=$!

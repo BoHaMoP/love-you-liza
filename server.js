@@ -248,7 +248,7 @@ const server = app.listen(PORT, () => {
     return;
   }
 
-  const webhookUrl = RENDER_EXTERNAL_URL.replace(/\\/$/, "") + WEBHOOK_PATH;
+  const webhookUrl = RENDER_EXTERNAL_URL.replace(/\/$/, "") + WEBHOOK_PATH;
   bot.telegram.setWebhook(webhookUrl, { secret_token: WEBHOOK_SECRET })
     .then(() => console.log("Telegram webhook configured:", webhookUrl))
     .catch((err) => console.error("Could not configure Telegram webhook:", err));

@@ -27,10 +27,6 @@ const phrases=[
   "ฉันรักเธอ","我爱你","Люблю тебя","Моє сонце"
 ];
 
-function heartEquation(x,y){
-  const X=(x-.5)*2.2, Y=(y-.49)*2.2;
-  return Math.pow(X*X+Y*Y-1,3)-X*X*Math.pow(Y,3)<=0;
-}
 let animationFrame=0;
 function buildHeart(){
   const root=document.getElementById("heart");
@@ -40,48 +36,102 @@ function buildHeart(){
   root.appendChild(canvas);
   const width=root.clientWidth,height=root.clientHeight;
   if(!width||!height)return;
-  const dpr=Math.min(window.devicePixelRatio||1,2);
-  canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
-  const ctx=canvas.getContext("2d");ctx.scale(dpr,dpr);
 
-  const rows=new Map();
-  for(let y=.045;y<=.94;y+=.027){
-    for(let x=.025;x<=.975;x+=.027){
-      if(heartEquation(x,y)){
-        const py=y*height, row=Math.round(py/9);
-        if(!rows.has(row))rows.set(row,[]);
-        rows.get(row).push({x:x*width,y:py});
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  canvas.width=Math.round(width*dpr);
+  canvas.height=Math.round(height*dpr);
+  const ctx=canvas.getContext("2d");
+  ctx.scale(dpr,dpr);
+
+  // A true parametric heart contour, fitted proportionally into the canvas.
+  const contour=[];
+  for(let i=0;i<=900;i++){
+    const t=(i/900)*Math.PI*2;
+    const x=16*Math.pow(Math.sin(t),3);
+    const y=13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t);
+    contour.push({x,y});
+  }
+  const xs=contour.map(p=>p.x),ys=contour.map(p=>p.y);
+  const minX=Math.min(...xs),maxX=Math.max(...xs);
+  const minY=Math.min(...ys),maxY=Math.max(...ys);
+  const scale=Math.min((width-24)/(maxX-minX),(height-22)/(maxY-minY));
+  const cx=width/2,cy=height/2;
+  const polygon=contour.map(p=>({
+    x:cx+p.x*scale,
+    y:cy-p.y*scale
+  }));
+  const top=Math.min(...polygon.map(p=>p.y));
+  const bottom=Math.max(...polygon.map(p=>p.y));
+
+  // Intersect horizontal scanlines with the outline: every row gets exact heart-shaped bounds.
+  const fontSize=Math.max(7.5,Math.min(10.5,width/37));
+  ctx.font=`600 ${fontSize}px Arial, sans-serif`;
+  const words=[];
+  let phraseIndex=0;
+  const rowGap=fontSize*1.22;
+  for(let y=top+fontSize;y<bottom-fontSize*.25;y+=rowGap){
+    const intersections=[];
+    for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
+      const a=polygon[j],b=polygon[i];
+      if((a.y<=y&&b.y>y)||(b.y<=y&&a.y>y)){
+        intersections.push(a.x+(y-a.y)*(b.x-a.x)/(b.y-a.y));
       }
     }
-  }
-  const words=[];let index=0;
-  for(const row of rows.values()){
-    row.sort((a,b)=>a.x-b.x);
-    const y=row[0].y,left=row[0].x,right=row[row.length-1].x;
-    const count=Math.max(1,Math.floor((right-left)/58));
-    for(let i=0;i<count;i++){
-      words.push({x:left+(i+.12)*((right-left)/count),y,text:phrases[index%phrases.length],index});
-      index++;
+    if(intersections.length<2)continue;
+    intersections.sort((a,b)=>a-b);
+    const left=intersections[0]+2,right=intersections[intersections.length-1]-2;
+    const available=right-left;
+    if(available<fontSize*4)continue;
+
+    const line=[];
+    let used=0,guard=0;
+    while(used<available-fontSize*2&&guard<80){
+      const text=phrases[phraseIndex++%phrases.length];
+      const w=ctx.measureText(text).width;
+      if(used+w>available)break;
+      line.push({text,width:w});
+      used+=w+fontSize*.72;
+      guard++;
+    }
+    if(!line.length)continue;
+    used-=fontSize*.72;
+    let x=left+(available-used)/2;
+    for(const item of line){
+      const centerX=x+item.width/2;
+      // Gentle center-out reveal with a little variation, never a typing/cursor effect.
+      const distance=Math.abs(y-cy)+Math.abs(centerX-cx)*.42;
+      const seed=(words.length*0.61803398875)%1;
+      const variation=((seed*997)%1)*520;
+      words.push({x,y,text:item.text,delay:distance*2.2+variation});
+      x+=item.width+fontSize*.72;
     }
   }
-  const fontSize=Math.max(7,Math.min(11,width/36));
-  ctx.font=`600 ${fontSize}px ui-monospace,monospace`;
-  const started=performance.now(),stagger=24,fade=520,total=words.length*stagger+fade;
-  cancelAnimationFrame(animationFrame);
+
+  const started=performance.now();
+  const fadeDuration=850,colorDuration=1900;
+  const total=Math.max(...words.map(w=>w.delay))+fadeDuration+colorDuration;
+  const pale=[255,244,248],red=[239,55,103];
   function animate(now){
     ctx.clearRect(0,0,width,height);
     const elapsed=now-started;
     for(const word of words){
-      const alpha=Math.max(0,Math.min(1,(elapsed-word.index*stagger)/fade));
-      if(!alpha)continue;
+      const local=elapsed-word.delay;
+      if(local<=0)continue;
+      const alpha=Math.min(1,local/fadeDuration);
+      const mix=Math.max(0,Math.min(1,(local-120)/colorDuration));
+      const eased=mix*mix*(3-2*mix);
+      const rgb=pale.map((v,i)=>Math.round(v+(red[i]-v)*eased));
       ctx.globalAlpha=alpha;
-      ctx.fillStyle=word.index%6===0?"#f4dce3":"#ed6b86";
-      ctx.shadowColor="#ff315d";ctx.shadowBlur=6;
+      ctx.fillStyle=`rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+      ctx.shadowColor="#ff315d";
+      ctx.shadowBlur=4+eased*5;
       ctx.fillText(word.text,word.x,word.y);
     }
-    ctx.globalAlpha=1;ctx.shadowBlur=0;
+    ctx.globalAlpha=1;
+    ctx.shadowBlur=0;
     if(elapsed<total)animationFrame=requestAnimationFrame(animate);
   }
+  cancelAnimationFrame(animationFrame);
   animationFrame=requestAnimationFrame(animate);
 }
 window.addEventListener("resize",()=>{

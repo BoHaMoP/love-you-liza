@@ -36,6 +36,27 @@ function isAllowedUser(ctx) {
   return Boolean(ALLOWED_USERS[String(ctx.from?.id)]);
 }
 
+// Global access control: only Kirill and Liza may use the bot, and only in private chats.
+bot.use(async (ctx, next) => {
+  if (!isAllowedUser(ctx)) {
+    if (ctx.callbackQuery) {
+      await ctx.answerCbQuery("Этот бот доступен только Кириллу и Лизе ❤️").catch(() => {});
+    } else if (ctx.chat?.type === "private" && ctx.from) {
+      await ctx.reply("Извини, этот бот приватный ❤️");
+    }
+    return;
+  }
+
+  if (ctx.chat?.type !== "private") {
+    if (ctx.callbackQuery) {
+      await ctx.answerCbQuery("Используй бота в личном чате ❤️").catch(() => {});
+    }
+    return;
+  }
+
+  return next();
+});
+
 async function tasksRequest(path, options = {}) {
   if (!TASKS_API_URL || !TASKS_API_KEY) throw new Error("Tasks API is not configured");
   const response = await fetch(TASKS_API_URL + path, {

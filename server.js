@@ -27,7 +27,9 @@ bot.start(async (ctx) => {
   await ctx.reply(
     "Елизавета, Кирилл старался для тебя! 🥹❤️\n\n💌 Для тебя есть кое-что особенное.\nНажми кнопку ниже, чтобы открыть секретное послание.",
     Markup.inlineKeyboard([
-      Markup.button.webApp("❤️ Открыть секрет", WEBAPP_URL)
+      [Markup.button.webApp("❤️ Открыть секрет", WEBAPP_URL)],
+      [Markup.button.callback("💌 Получить новое письмо", "get_new_letter")],
+      [Markup.button.callback("🔮 Получить предсказание", "get_prediction")]
     ])
   );
 });
@@ -35,6 +37,32 @@ bot.start(async (ctx) => {
 bot.command("help", (ctx) =>
   ctx.reply("Отправь /start, чтобы получить кнопку с секретным посланием ❤️")
 );
+
+bot.action("get_new_letter", async (ctx) => {
+  await ctx.answerCbQuery("Готовлю для тебя новое письмо… 💌");
+  const sent = await generateAndSendWithRetry(
+    () => generateLetter(),
+    (text) => text,
+    ctx.chat.id,
+    "on-demand love letter"
+  );
+  if (!sent) {
+    await ctx.reply("Не получилось подготовить письмо. Попробуй нажать кнопку ещё раз ❤️");
+  }
+});
+
+bot.action("get_prediction", async (ctx) => {
+  await ctx.answerCbQuery("Заглядываю в твоё предсказание… 🔮");
+  const sent = await generateAndSendWithRetry(
+    () => generatePrediction(),
+    (text) => "🔮 Предсказание на сегодня\\n" + text,
+    ctx.chat.id,
+    "on-demand prediction"
+  );
+  if (!sent) {
+    await ctx.reply("Не получилось подготовить предсказание. Попробуй нажать кнопку ещё раз ✨");
+  }
+});
 
 bot.command("testletter", async (ctx) => {
   if (!CHAT_ID) {

@@ -33,5 +33,12 @@ tailscale --socket=/var/run/tailscale/tailscaled.sock up \
   --hostname="love-you-liza-render" \
   --accept-dns=false
 
-echo "Tailscale connected. Starting Telegram bot."
+# Route Node.js outbound HTTP(S) requests through the Tailscale userspace proxy.
+# Node 24 supports proxy-aware fetch() with NODE_USE_ENV_PROXY=1.
+export HTTP_PROXY="http://127.0.0.1:1055"
+export HTTPS_PROXY="http://127.0.0.1:1055"
+export NO_PROXY="localhost,127.0.0.1"
+export NODE_USE_ENV_PROXY=1
+
+echo "Tailscale connected. Node.js proxy configured. Starting Telegram bot."
 exec node server.js

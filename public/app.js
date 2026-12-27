@@ -1,13 +1,25 @@
 const tg = window.Telegram?.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
 
-const intro = document.getElementById("intro");
-const stage = document.getElementById("stage");
-const heart = document.getElementById("heartStage");
-let started = false;
-let frame = 0;
+const screens = ["intro","message","heartScreen"].map(id=>document.getElementById(id));
+function show(id){
+  screens.forEach(s=>s.classList.toggle("active",s.id===id));
+  if(tg?.BackButton){
+    if(id==="intro") tg.BackButton.hide();
+    else {
+      tg.BackButton.show();
+      tg.BackButton.onClick(()=>show(id==="heartScreen"?"message":"intro"));
+    }
+  }
+}
+document.getElementById("unlock").addEventListener("click",()=>show("message"));
+document.getElementById("showHeart").addEventListener("click",()=>{
+  show("heartScreen");
+  requestAnimationFrame(buildHeart);
+});
+document.getElementById("again").addEventListener("click",buildHeart);
 
-const phrases = [
+const phrases=[
   "Я тебя люблю","I love you","Te amo","Je t'aime","Ich liebe dich",
   "Ti amo","愛してる","사랑해","Seni seviyorum","Anh yêu em",
   "Я тебе кохаю","Kocham cię","Ik hou van jou","Eu te amo",
@@ -15,99 +27,63 @@ const phrases = [
   "ฉันรักเธอ","我爱你","Люблю тебя","Моє сонце"
 ];
 
-function heartEquation(x, y) {
-  const X = (x - 0.5) * 2.2;
-  const Y = (y - 0.49) * 2.2;
-  return Math.pow(X*X + Y*Y - 1, 3) - X*X*Math.pow(Y, 3) <= 0;
+function heartEquation(x,y){
+  const X=(x-.5)*2.2, Y=(y-.49)*2.2;
+  return Math.pow(X*X+Y*Y-1,3)-X*X*Math.pow(Y,3)<=0;
 }
+let animationFrame=0;
+function buildHeart(){
+  const root=document.getElementById("heart");
+  root.innerHTML="";
+  const canvas=document.createElement("canvas");
+  canvas.className="heart-canvas";
+  root.appendChild(canvas);
+  const width=root.clientWidth,height=root.clientHeight;
+  if(!width||!height)return;
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
+  const ctx=canvas.getContext("2d");ctx.scale(dpr,dpr);
 
-function startHeart() {
-  if (started) return;
-  started = true;
-  intro.classList.add("hide");
-  heart.classList.add("show");
-  requestAnimationFrame(drawHeart);
-}
-
-function drawHeart() {
-  heart.innerHTML = "";
-  const canvas = document.createElement("canvas");
-  canvas.className = "heart-canvas";
-  heart.appendChild(canvas);
-
-  const width = heart.clientWidth;
-  const height = heart.clientHeight;
-  if (!width || !height) return;
-
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.round(width*dpr);
-  canvas.height = Math.round(height*dpr);
-  const ctx = canvas.getContext("2d");
-  ctx.scale(dpr, dpr);
-
-  const points = [];
-  const stepX = 0.027;
-  const stepY = 0.027;
-  for (let y = 0.045; y <= 0.94; y += stepY) {
-    for (let x = 0.025; x <= 0.975; x += stepX) {
-      if (heartEquation(x, y)) points.push({x:x*width, y:y*height});
+  const rows=new Map();
+  for(let y=.045;y<=.94;y+=.027){
+    for(let x=.025;x<=.975;x+=.027){
+      if(heartEquation(x,y)){
+        const py=y*height, row=Math.round(py/9);
+        if(!rows.has(row))rows.set(row,[]);
+        rows.get(row).push({x:x*width,y:py});
+      }
     }
   }
-
-  // Arrange the words in horizontal rows so the outline remains a clean heart.
-  const rows = new Map();
-  for (const p of points) {
-    const row = Math.round(p.y / 9);
-    if (!rows.has(row)) rows.set(row, []);
-    rows.get(row).push(p);
-  }
-
-  const words = [];
-  let index = 0;
-  for (const row of rows.values()) {
+  const words=[];let index=0;
+  for(const row of rows.values()){
     row.sort((a,b)=>a.x-b.x);
-    const y = row[0].y;
-    const left = row[0].x;
-    const right = row[row.length-1].x;
-    const span = right-left;
-    const count = Math.max(1, Math.floor(span/58));
-    for (let i=0; i<count; i++) {
-      const x = left + (i+0.12)*(span/Math.max(count,1));
-      words.push({x,y,text:phrases[index%phrases.length],index});
+    const y=row[0].y,left=row[0].x,right=row[row.length-1].x;
+    const count=Math.max(1,Math.floor((right-left)/58));
+    for(let i=0;i<count;i++){
+      words.push({x:left+(i+.12)*((right-left)/count),y,text:phrases[index%phrases.length],index});
       index++;
     }
   }
-
-  const fontSize = Math.max(7, Math.min(11, width/36));
-  ctx.font = `600 ${fontSize}px ui-monospace, monospace`;
-  const start = performance.now();
-  const stagger = 24;
-  const fade = 520;
-  const totalDuration = words.length*stagger + fade;
-
-  function animate(now) {
+  const fontSize=Math.max(7,Math.min(11,width/36));
+  ctx.font=`600 ${fontSize}px ui-monospace,monospace`;
+  const started=performance.now(),stagger=24,fade=520,total=words.length*stagger+fade;
+  cancelAnimationFrame(animationFrame);
+  function animate(now){
     ctx.clearRect(0,0,width,height);
-    const elapsed = now-start;
-    for (const word of words) {
-      const alpha = Math.max(0, Math.min(1, (elapsed-word.index*stagger)/fade));
-      if (!alpha) continue;
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = word.index%6===0 ? "#f4dce3" : "#ed6b86";
-      ctx.shadowColor = "#ff315d";
-      ctx.shadowBlur = 6;
-      ctx.fillText(word.text, word.x, word.y);
+    const elapsed=now-started;
+    for(const word of words){
+      const alpha=Math.max(0,Math.min(1,(elapsed-word.index*stagger)/fade));
+      if(!alpha)continue;
+      ctx.globalAlpha=alpha;
+      ctx.fillStyle=word.index%6===0?"#f4dce3":"#ed6b86";
+      ctx.shadowColor="#ff315d";ctx.shadowBlur=6;
+      ctx.fillText(word.text,word.x,word.y);
     }
-    ctx.globalAlpha = 1;
-    ctx.shadowBlur = 0;
-    if (elapsed < totalDuration) frame = requestAnimationFrame(animate);
+    ctx.globalAlpha=1;ctx.shadowBlur=0;
+    if(elapsed<total)animationFrame=requestAnimationFrame(animate);
   }
-  cancelAnimationFrame(frame);
-  frame = requestAnimationFrame(animate);
+  animationFrame=requestAnimationFrame(animate);
 }
-
-document.getElementById("secret").addEventListener("click", startHeart);
-stage.addEventListener("click", startHeart);
-stage.addEventListener("touchstart", startHeart, {passive:true});
-window.addEventListener("resize", () => {
-  if (started) drawHeart();
+window.addEventListener("resize",()=>{
+  if(document.getElementById("heartScreen").classList.contains("active"))buildHeart();
 });

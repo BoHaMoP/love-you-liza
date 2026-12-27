@@ -95,103 +95,111 @@ function buildHeart(){
   const top=Math.min(...polygon.map(p=>p.y));
   const bottom=Math.max(...polygon.map(p=>p.y));
 
-  // Place phrases inside the exact heart silhouette, row by row.
-  const fontSize=Math.max(7.5,Math.min(10.5,width/37));
+  // Lay the phrases on diagonal baselines, but only keep words whose
+  // complete rotated text box fits inside the heart polygon.
+  const fontSize=Math.max(8,Math.min(11,width/34));
   ctx.font=`600 ${fontSize}px Arial, sans-serif`;
+  ctx.textAlign="center";
+  ctx.textBaseline="middle";
   const words=[];
-  let phraseIndex=0;
-  const rowGap=fontSize*1.22;
-  for(let y=top+fontSize;y<bottom-fontSize*.25;y+=rowGap){
-    const intersections=[];
+  const angle=-22*Math.PI/180;
+  const ux=Math.cos(angle),uy=Math.sin(angle);
+  const vx=-Math.sin(angle),vy=Math.cos(angle);
+  const pointInside=(x,y)=>{
+    let inside=false;
     for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
-      const a=polygon[j],b=polygon[i];
-      if((a.y<=y&&b.y>y)||(b.y<=y&&a.y>y)){
-        intersections.push(a.x+(y-a.y)*(b.x-a.x)/(b.y-a.y));
-      }
+      const a=polygon[i],b=polygon[j];
+      if(((a.y>y)!==(b.y>y))&&(x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x))inside=!inside;
     }
-    if(intersections.length<2)continue;
-    intersections.sort((a,b)=>a-b);
-    const left=intersections[0]+2,right=intersections[intersections.length-1]-2;
-    const available=right-left;
-    if(available<fontSize*4)continue;
+    return inside;
+  };
+  const fits=(x,y,w,h)=>{
+    for(const sx of [-1,1])for(const sy of [-1,1]){
+      const lx=sx*w/2,ly=sy*h/2;
+      const px=x+lx*ux+ly*vx;
+      const py=y+lx*uy+ly*vy;
+      if(!pointInside(px,py))return false;
+    }
+    return pointInside(x,y);
+  };
 
-    const line=[];
-    let used=0,guard=0;
-    while(used<available-fontSize*2&&guard<80){
-      const text=phrases[phraseIndex++%phrases.length];
-      const w=ctx.measureText(text).width;
-      if(used+w>available)break;
-      line.push({text,width:w});
-      used+=w+fontSize*.72;
-      guard++;
-    }
-    if(!line.length)continue;
-    used-=fontSize*.72;
-    let x=left+(available-used)/2;
-    for(const item of line){
-      const centerX=x+item.width/2;
-      const dx=(centerX-cx)/(width*.46);
-      const dy=(y-cy)/(height*.46);
-      const radius=Math.sqrt(dx*dx+dy*dy);
-      const angle=(Math.atan2(dy,dx)+Math.PI*2)%(Math.PI*2);
-      words.push({x,y,text:item.text,radius,angle});
-      x+=item.width+fontSize*.72;
+  const cellW=Math.max(58,width*.19);
+  const rowGap=fontSize*1.65;
+  let phraseIndex=0,row=0;
+  for(let v=-height*.44;v<=height*.44;v+=rowGap,row++){
+    const offset=(row%2)*cellW*.48;
+    for(let u=-width*.48+offset;u<=width*.48;u+=cellW){
+      const x=cx+u*ux+v*vx;
+      const y=cy+u*uy+v*vy;
+      let text=phrases[phraseIndex++%phrases.length];
+      let textWidth=ctx.measureText(text).width;
+      // Narrow edge cells are skipped rather than clipped by the heart outline.
+      if(textWidth>cellW*.94)continue;
+      if(!fits(x,y,textWidth+4,fontSize*1.45))continue;
+      const dx=(x-cx)/(width*.48),dy=(y-cy)/(height*.48);
+      words.push({x,y,text,radius:Math.sqrt(dx*dx+dy*dy)});
     }
   }
 
-  // First trace the heart's outline in one continuous clockwise motion,
-  // starting at the top-center notch. Then let the words bloom from the
-  // center in gentle expanding rings to fill the inside.
-  const outlineDuration=2600;
+  // The outline is drawn as an actual growing stroke, not shown all at once.
+  const outlineDuration=5200;
   const outlineStart=performance.now();
-  const outlineLength=polygon.reduce((sum,p,i)=>{
-    const next=polygon[(i+1)%polygon.length];
-    return sum+Math.hypot(next.x-p.x,next.y-p.y);
-  },0);
-  const fillWords=[...words].sort((a,b)=>{
-    if(Math.abs(a.radius-b.radius)>.035)return a.radius-b.radius;
-    return a.angle-b.angle;
-  });
-  const fadeDuration=1000;
-  const ringDelay=1050;
+  const fillWords=words.sort((a,b)=>a.radius-b.radius);
+  const fadeDuration=1800;
+  const ringDelay=2900;
   const maxRadius=Math.max(...fillWords.map(w=>w.radius),1);
-  const fillDuration=maxRadius*ringDelay+fadeDuration;
-  const total=outlineDuration+fillDuration;
-  const pale=[255,249,251],red=[239,55,103];
+  const fillStartDelay=650;
+  const total=outlineDuration+fillStartDelay+maxRadius*ringDelay+fadeDuration;
+  const pale=[255,250,252],red=[239,55,103];
 
   function animate(now){
     ctx.clearRect(0,0,width,height);
     const elapsed=now-outlineStart;
+    const progress=Math.min(1,elapsed/outlineDuration);
+    const visibleSegments=Math.max(1,Math.floor(progress*(polygon.length-1)));
 
-    // Draw a fine luminous contour, clockwise from the upper cleft.
+    // Start at the top-center cleft and trace the heart clockwise.
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(polygon[0].x,polygon[0].y);
-    for(let i=1;i<polygon.length;i++)ctx.lineTo(polygon[i].x,polygon[i].y);
-    ctx.closePath();
+    for(let i=1;i<=visibleSegments;i++)ctx.lineTo(polygon[i].x,polygon[i].y);
     ctx.strokeStyle="#ff668d";
-    ctx.lineWidth=1.15;
+    ctx.lineWidth=1.35;
+    ctx.lineCap="round";
+    ctx.lineJoin="round";
     ctx.shadowColor="#ff315d";
-    ctx.shadowBlur=12;
-    ctx.setLineDash([outlineLength,outlineLength]);
-    ctx.lineDashOffset=outlineLength*(1-Math.min(1,elapsed/outlineDuration));
+    ctx.shadowBlur=13;
     ctx.stroke();
     ctx.restore();
 
-    // Once the outline is complete, reveal the phrases in expanding rings.
-    const fillElapsed=elapsed-outlineDuration;
-    for(const word of fillWords){
-      const local=fillElapsed-word.radius*ringDelay;
-      if(local<=0)continue;
-      const alpha=Math.min(1,local/fadeDuration);
-      const mix=Math.max(0,Math.min(1,(local-120)/1900));
-      const eased=mix*mix*(3-2*mix);
-      const rgb=pale.map((v,i)=>Math.round(v+(red[i]-v)*eased));
-      ctx.globalAlpha=alpha;
-      ctx.fillStyle=`rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
-      ctx.shadowColor="#ff315d";
-      ctx.shadowBlur=4+eased*5;
-      ctx.fillText(word.text,word.x,word.y);
+    // Only after the contour is complete, the angled words bloom from the
+    // center outwards. A polygon clip is an extra safety net against overflow.
+    const fillElapsed=elapsed-outlineDuration-fillStartDelay;
+    if(fillElapsed>0){
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(polygon[0].x,polygon[0].y);
+      for(let i=1;i<polygon.length;i++)ctx.lineTo(polygon[i].x,polygon[i].y);
+      ctx.closePath();
+      ctx.clip();
+      for(const word of fillWords){
+        const local=fillElapsed-word.radius*ringDelay;
+        if(local<=0)continue;
+        const alpha=Math.min(1,local/fadeDuration);
+        const mix=Math.max(0,Math.min(1,(local-200)/2600));
+        const eased=mix*mix*(3-2*mix);
+        const rgb=pale.map((v,i)=>Math.round(v+(red[i]-v)*eased));
+        ctx.globalAlpha=alpha;
+        ctx.fillStyle=`rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+        ctx.shadowColor="#ff315d";
+        ctx.shadowBlur=5+eased*5;
+        ctx.save();
+        ctx.translate(word.x,word.y);
+        ctx.rotate(angle);
+        ctx.fillText(word.text,0,0);
+        ctx.restore();
+      }
+      ctx.restore();
     }
     ctx.globalAlpha=1;
     ctx.shadowBlur=0;

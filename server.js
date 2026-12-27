@@ -24,7 +24,7 @@ app.get("/health", (_req, res) => res.status(200).send("ok"));
 
 const bot = new Telegraf(BOT_TOKEN);
 
-const TASKS_API_URL = (process.env.TASKS_API_URL || "").replace(/\\/$/, "");
+const TASKS_API_URL = (process.env.TASKS_API_URL || "").replace(/\/$/, "");
 const TASKS_API_KEY = process.env.TASKS_API_KEY || "";
 const ALLOWED_USERS = {
   "2018997626": { name: "Лиза" },
@@ -69,7 +69,7 @@ function tasksMenuKeyboard() {
 }
 
 function taskListKeyboard(tasks, viewerId) {
-  return Markup.inlineKeyboard(tasks.map(task => [
+  return Markup.inlineKeyboard(tasks.filter(task => String(task.assignee_id) === viewerId).map(task => [
     Markup.button.callback("✅ Выполнено: " + task.text.slice(0, 35), "task_done_" + task.id)
   ]));
 }
@@ -197,7 +197,7 @@ bot.action(/^tasks_list_(2018997626|476515161)$/, async (ctx) => {
   }
 });
 
-bot.action(/^task_done_(\\d+)$/, async (ctx) => {
+bot.action(/^task_done_(\d+)$/, async (ctx) => {
   await ctx.answerCbQuery();
   if (!isAllowedUser(ctx)) return ctx.reply("Эта функция доступна только Кириллу и Лизе ❤️");
   const taskId = Number(ctx.match[1]);

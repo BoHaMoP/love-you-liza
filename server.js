@@ -144,6 +144,12 @@ async function generateLetter() {
 }
 
 
+const recentPredictions = [];
+
+function normalizePrediction(text) {
+  return text.toLocaleLowerCase("ru-RU").replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
+}
+
 async function generatePrediction() {
   if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
 
@@ -162,7 +168,7 @@ async function generatePrediction() {
       body: JSON.stringify({
         contents: [{
           parts: [{
-            text: "Составь одно короткое позитивное развлекательное предсказание для девушки по имени Лиза на текущий день (" + today + "). Язык: русский. 1–2 предложения. Каждый раз выбирай новую тему и формулировку: приятная неожиданность, удача в небольшом деле, хорошее настроение, интересная встреча, вдохновение, отдых или маленькая радость. Предсказание должно звучать естественно, тепло и конкретно, но не обещать гарантированных событий и не касаться здоровья, денег, опасностей или серьёзных жизненных решений. Добавь 1–2 подходящих эмодзи в текст предсказания, например 🍀 ✨ ☀️ 🌸 😊 🎀, не перегружая его. Никаких подсказок, пояснений, обращений от имени Кирилла или дополнительных комментариев. Без заголовка и кавычек. Только текст предсказания."
+            text: "Составь одно короткое позитивное развлекательное предсказание для девушки по имени Лиза на текущий день (" + today + "). Язык: русский. 1–2 предложения. Каждый раз выбирай новую тему и формулировку: приятная неожиданность, удача в небольшом деле, хорошее настроение, интересная встреча, вдохновение, отдых или маленькая радость. Предсказание должно звучать естественно, тепло и конкретно, но не обещать гарантированных событий и не касаться здоровья, денег, опасностей или серьёзных жизненных решений. Добавь 1–2 подходящих эмодзи в текст предсказания, например 🍀 ✨ ☀️ 🌸 😊 🎀, не перегружая его. Никаких подсказок, пояснений, обращений от имени Кирилла или дополнительных комментариев. Без заголовка и кавычек. Только текст предсказания. ОБЯЗАТЕЛЬНО: придумай полностью новое предсказание, не повторяй и не перефразируй предыдущие варианты. Уже использованные предсказания: " + (recentPredictions.length ? recentPredictions.slice(0, 10).join(" | ") : "пока нет") + "."
           }]
         }],
         generationConfig: { temperature: 1.1, maxOutputTokens: 100 }
@@ -178,6 +184,14 @@ async function generatePrediction() {
   const data = await response.json();
   const text = data.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("").trim();
   if (!text) throw new Error("Gemini returned an empty prediction");
+
+  const normalized = normalizePrediction(text);
+  if (recentPredictions.some(previous => normalizePrediction(previous) === normalized)) {
+    throw new Error("Gemini generated a duplicate prediction; requesting a fresh one");
+  }
+
+  recentPredictions.unshift(text);
+  if (recentPredictions.length > 20) recentPredictions.pop();
   return text;
 }
 

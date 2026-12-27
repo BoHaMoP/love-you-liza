@@ -45,10 +45,10 @@ app.use((req, res, next) => {
   next();
 });
 
-function backupDatabase() {
+async function backupDatabase() {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const destination = path.join(BACKUP_DIR, `tasks-${stamp}.sqlite`);
-  db.backup(destination);
+  await db.backup(destination);
   const backups = fs.readdirSync(BACKUP_DIR)
     .filter(name => name.endsWith(".sqlite"))
     .sort()
@@ -67,7 +67,7 @@ app.get("/tasks", (req, res) => {
   res.json({ tasks });
 });
 
-app.post("/tasks", (req, res) => {
+app.post("/tasks", async (req, res) => {
   const { text, creator_id, creator_name, assignee_id, assignee_name } = req.body || {};
   const allowed = ["2018997626", "476515161"];
   if (!allowed.includes(String(creator_id)) ||
@@ -83,12 +83,12 @@ app.post("/tasks", (req, res) => {
     "INSERT INTO tasks (text, creator_id, creator_name, assignee_id, assignee_name) VALUES (?, ?, ?, ?, ?)"
   ).run(cleanText, String(creator_id), String(creator_name || "Участник").slice(0, 40),
     String(assignee_id), String(assignee_name || "Участник").slice(0, 40));
-  backupDatabase();
+  await backupDatabase();
   const task = db.prepare("SELECT * FROM tasks WHERE id = ?").get(result.lastInsertRowid);
   res.status(201).json({ task });
 });
 
-app.delete("/tasks/:id", (req, res) => {
+app.delete("/tasks/:id", async (req, res) => {
   const id = Number(req.params.id);
   const actorId = String(req.body?.actor_id || "");
   if (!Number.isSafeInteger(id) || id < 1 ||
@@ -99,7 +99,7 @@ app.delete("/tasks/:id", (req, res) => {
   if (!task) return res.status(404).json({ error: "not_found" });
   if (task.assignee_id !== actorId) return res.status(403).json({ error: "not_assignee" });
   db.prepare("DELETE FROM tasks WHERE id = ?").run(id);
-  backupDatabase();
+  await backupDatabase();
   res.json({ deleted: true, task });
 });
 

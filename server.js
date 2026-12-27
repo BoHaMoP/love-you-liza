@@ -37,6 +37,33 @@ bot.command("help", (ctx) =>
   ctx.reply("Отправь /start, чтобы получить кнопку с секретным посланием ❤️")
 );
 
+bot.command("testletter", async (ctx) => {
+  if (!CHAT_ID) {
+    await ctx.reply("Не задан CHAT_ID в настройках Render.");
+    return;
+  }
+
+  await ctx.reply("Готовлю тестовое письмо для Лизы… 💌");
+
+  let letter;
+  try {
+    letter = await generateLetter();
+    console.log("Test letter generated with Gemini.");
+  } catch (err) {
+    console.error("Test AI generation failed; using fallback:", err.message);
+    const index = Math.floor(Math.random() * fallbackLetters.length);
+    letter = "💌 Почта любви\\n\\n" + fallbackLetters[index];
+  }
+
+  try {
+    await bot.telegram.sendMessage(CHAT_ID, "🧪 Тестовое письмо\\n\\n" + letter);
+    await ctx.reply("Тестовое письмо отправлено Лизе! ❤️");
+  } catch (err) {
+    console.error("Test letter delivery failed:", err.message);
+    await ctx.reply("Не удалось отправить письмо. Проверь CHAT_ID и логи Render.");
+  }
+});
+
 const fallbackLetters = [
   "Пусть эта ночь напомнит тебе: где бы я ни был, мои самые тёплые мысли всё равно находят дорогу к тебе. Спокойной ночи, Лиза. ❤️",
   "Если бы у меня была возможность сохранить один момент навсегда, я бы выбрал любой, в котором ты улыбаешься. Ты делаешь мой мир светлее. 💌",

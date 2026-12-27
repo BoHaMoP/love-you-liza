@@ -40,12 +40,13 @@
       <h2 class="final-title">Я тебя люблю</h2>
       <p class="final-copy">На всех языках мира. И даже больше.</p>
       <div class="music-card" id="musicCard">
-        <div class="music-caption">NOW PLAYING</div>
+        <div class="music-caption">SOUNDTRACK</div>
         <div class="music-title">Massive Attack — Angel</div>
-        <div class="music-note">начало с 1:50</div>
-        <div id="musicPlayer" class="music-player">
-          <div class="music-placeholder">Музыка начнётся вместе с посланием</div>
-        </div>
+        <div class="music-note">фрагмент с 1:50</div>
+        <audio id="soundtrack" controls preload="none">
+          <source src="/angel.mp3" type="audio/mpeg">
+        </audio>
+        <div class="music-note" id="musicHint">Добавим аудиофайл, чтобы здесь звучала только музыка — без видеоплеера.</div>
       </div>
       <button id="again" class="text-btn">Посмотреть ещё раз ↻</button>
       <div class="footer">END OF TRANSMISSION ♥</div>

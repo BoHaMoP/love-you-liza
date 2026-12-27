@@ -13,8 +13,24 @@ function show(id) {
   }
 }
 document.getElementById("unlock").addEventListener("click", () => show("message"));
+let musicStarted = false;
+function startMusic() {
+  if (musicStarted) return;
+  const player = document.getElementById("musicPlayer");
+  if (!player) return;
+  const frame = document.createElement("iframe");
+  frame.title = "Massive Attack — Angel";
+  frame.src = "https://www.youtube-nocookie.com/embed/hbe3CQamF8k?start=110&autoplay=1&controls=1&playsinline=1&rel=0";
+  frame.allow = "autoplay; encrypted-media; picture-in-picture";
+  frame.allowFullscreen = true;
+  frame.referrerPolicy = "strict-origin-when-cross-origin";
+  player.innerHTML = "";
+  player.appendChild(frame);
+  musicStarted = true;
+}
 document.getElementById("showHeart").addEventListener("click", () => {
   show("heartScreen");
+  startMusic();
   requestAnimationFrame(buildHeart);
 });
 document.getElementById("again").addEventListener("click", buildHeart);

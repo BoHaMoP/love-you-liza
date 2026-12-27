@@ -1,132 +1,113 @@
 const tg = window.Telegram?.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
 
-const screens = ["intro", "message", "heartScreen"].map(id => document.getElementById(id));
-function show(id) {
-  screens.forEach(s => s.classList.toggle("active", s.id === id));
-  if (tg?.BackButton) {
-    if (id === "intro") tg.BackButton.hide();
-    else {
-      tg.BackButton.show();
-      tg.BackButton.onClick(() => show(id === "heartScreen" ? "message" : "intro"));
-    }
-  }
-}
-document.getElementById("unlock").addEventListener("click", () => show("message"));
-document.getElementById("showHeart").addEventListener("click", () => {
-  show("heartScreen");
-  const audio = document.getElementById("soundtrack");
-  if (audio && audio.querySelector("source")?.getAttribute("src")) {
-    audio.currentTime = 0;
-    audio.play().catch(() => {});
-  }
-  requestAnimationFrame(buildHeart);
-});
-document.getElementById("again").addEventListener("click", () => {
-  const audio = document.getElementById("soundtrack");
-  if (audio) { audio.pause(); audio.currentTime = 0; }
-  buildHeart();
-});
+const intro = document.getElementById("intro");
+const stage = document.getElementById("stage");
+const heart = document.getElementById("heartStage");
+let started = false;
+let frame = 0;
 
 const phrases = [
-  "Я тебя люблю", "I love you", "Je t’aime", "Te amo", "Ti amo",
-  "Люблю тебя", "愛してる", "사랑해", "Я кохаю", "Miłość",
-  "Te quiero", "Seni seviyorum", "Meu amor", "Моє сонце",
-  "Ich liebe dich", "我爱你", "أحبك", "אני אוהב אותך"
+  "Я тебя люблю","I love you","Te amo","Je t'aime","Ich liebe dich",
+  "Ti amo","愛してる","사랑해","Seni seviyorum","Anh yêu em",
+  "Я тебе кохаю","Kocham cię","Ik hou van jou","Eu te amo",
+  "Jag älskar dig","Aku cinta kamu","愛してるよ","Σ' αγαπώ",
+  "ฉันรักเธอ","我爱你","Люблю тебя","Моє сонце"
 ];
 
-function heartPolygon() {
-  const points = [];
-  for (let i = 0; i <= 720; i++) {
-    const t = (Math.PI * 2 * i) / 720;
-    const x = 16 * Math.pow(Math.sin(t), 3);
-    const y = 13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t);
-    points.push({x, y});
-  }
-  return points;
-}
-function insidePolygon(x, y, polygon) {
-  let inside = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const a = polygon[i], b = polygon[j];
-    if (((a.y > y) !== (b.y > y)) &&
-      x < (b.x-a.x)*(y-a.y)/((b.y-a.y)||1e-9)+a.x) inside = !inside;
-  }
-  return inside;
+function heartEquation(x, y) {
+  const X = (x - 0.5) * 2.2;
+  const Y = (y - 0.49) * 2.2;
+  return Math.pow(X*X + Y*Y - 1, 3) - X*X*Math.pow(Y, 3) <= 0;
 }
 
-let heartFrame = 0;
-function buildHeart() {
-  const root = document.getElementById("heart");
-  if (!root) return;
-  root.innerHTML = "";
+function startHeart() {
+  if (started) return;
+  started = true;
+  intro.classList.add("hide");
+  heart.classList.add("show");
+  requestAnimationFrame(drawHeart);
+}
+
+function drawHeart() {
+  heart.innerHTML = "";
   const canvas = document.createElement("canvas");
   canvas.className = "heart-canvas";
-  canvas.setAttribute("aria-label", "Сердце постепенно появляется из слов «Я тебя люблю» на разных языках");
-  root.appendChild(canvas);
+  heart.appendChild(canvas);
 
-  const w = root.clientWidth, h = root.clientHeight;
-  if (!w || !h) return;
+  const width = heart.clientWidth;
+  const height = heart.clientHeight;
+  if (!width || !height) return;
+
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.round(w*dpr);
-  canvas.height = Math.round(h*dpr);
-  canvas.style.width = w + "px";
-  canvas.style.height = h + "px";
+  canvas.width = Math.round(width*dpr);
+  canvas.height = Math.round(height*dpr);
   const ctx = canvas.getContext("2d");
-  ctx.scale(dpr,dpr);
+  ctx.scale(dpr, dpr);
 
-  const polygon = heartPolygon();
-  const scale = Math.min((w-24)/32, (h-24)/30);
-  const cx = w/2, cy = h/2 + scale*2;
-  const rows = [];
-  const stepY = 1.12;
-  let wordIndex = 0;
-  ctx.font = "600 8px ui-monospace, monospace";
-
-  for (let py = 16.5; py >= -17; py -= stepY) {
-    const xs = [];
-    for (let px=-16; px<=16; px+=0.12) {
-      if (insidePolygon(px,py,polygon)) xs.push(px);
+  const points = [];
+  const stepX = 0.027;
+  const stepY = 0.027;
+  for (let y = 0.045; y <= 0.94; y += stepY) {
+    for (let x = 0.025; x <= 0.975; x += stepX) {
+      if (heartEquation(x, y)) points.push({x:x*width, y:y*height});
     }
-    if (!xs.length) continue;
-    const left = cx + Math.min(...xs)*scale;
-    const right = cx + Math.max(...xs)*scale;
-    const available = right-left;
-    const words = [];
-    let cursor = left + 2;
-    while (cursor < right-16) {
-      const phrase = phrases[wordIndex % phrases.length];
-      const width = ctx.measureText(phrase).width;
-      if (cursor + width > right-2) break;
-      words.push({text:phrase,x:cursor,y:cy-py*scale,index:wordIndex});
-      cursor += width + 7;
-      wordIndex++;
-    }
-    if (words.length) rows.push(words);
   }
 
-  const total = wordIndex;
-  const duration = Math.max(4200, total*38);
-  const started = performance.now();
-  cancelAnimationFrame(heartFrame);
-  function draw(now) {
-    ctx.clearRect(0,0,w,h);
-    const elapsed = now-started;
-    for (const row of rows) for (const word of row) {
-      const progress = Math.max(0, Math.min(1, (elapsed-word.index*38)/520));
-      if (progress <= 0) continue;
-      ctx.globalAlpha = progress;
-      ctx.fillStyle = "#ff8ba8";
+  // Arrange the words in horizontal rows so the outline remains a clean heart.
+  const rows = new Map();
+  for (const p of points) {
+    const row = Math.round(p.y / 9);
+    if (!rows.has(row)) rows.set(row, []);
+    rows.get(row).push(p);
+  }
+
+  const words = [];
+  let index = 0;
+  for (const row of rows.values()) {
+    row.sort((a,b)=>a.x-b.x);
+    const y = row[0].y;
+    const left = row[0].x;
+    const right = row[row.length-1].x;
+    const span = right-left;
+    const count = Math.max(1, Math.floor(span/58));
+    for (let i=0; i<count; i++) {
+      const x = left + (i+0.12)*(span/Math.max(count,1));
+      words.push({x,y,text:phrases[index%phrases.length],index});
+      index++;
+    }
+  }
+
+  const fontSize = Math.max(7, Math.min(11, width/36));
+  ctx.font = `600 ${fontSize}px ui-monospace, monospace`;
+  const start = performance.now();
+  const stagger = 24;
+  const fade = 520;
+  const totalDuration = words.length*stagger + fade;
+
+  function animate(now) {
+    ctx.clearRect(0,0,width,height);
+    const elapsed = now-start;
+    for (const word of words) {
+      const alpha = Math.max(0, Math.min(1, (elapsed-word.index*stagger)/fade));
+      if (!alpha) continue;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = word.index%6===0 ? "#f4dce3" : "#ed6b86";
       ctx.shadowColor = "#ff315d";
-      ctx.shadowBlur = 7;
-      ctx.fillText(word.text,word.x,word.y);
+      ctx.shadowBlur = 6;
+      ctx.fillText(word.text, word.x, word.y);
     }
     ctx.globalAlpha = 1;
     ctx.shadowBlur = 0;
-    if (elapsed < duration) heartFrame = requestAnimationFrame(draw);
+    if (elapsed < totalDuration) frame = requestAnimationFrame(animate);
   }
-  heartFrame = requestAnimationFrame(draw);
+  cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(animate);
 }
+
+document.getElementById("secret").addEventListener("click", startHeart);
+stage.addEventListener("click", startHeart);
+stage.addEventListener("touchstart", startHeart, {passive:true});
 window.addEventListener("resize", () => {
-  if (document.getElementById("heartScreen").classList.contains("active")) buildHeart();
+  if (started) drawHeart();
 });

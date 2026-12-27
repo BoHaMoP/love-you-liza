@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#080609">
+  <title>Секретное послание</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <div class="grain"></div>
+  <main class="app">
+    <section id="intro" class="screen active">
+      <div class="tiny">PRIVATE MESSAGE // ENCRYPTED</div>
+      <div class="orb">♥</div>
+      <h1>heart<span>.PROTOCOL</span><small>_v2.0</small></h1>
+      <p class="sub">Инициализация персонального сообщения</p>
+      <div class="terminal" id="terminal">
+        <p>&gt; establishing secure connection...</p>
+        <p>&gt; recipient identified</p>
+        <p>&gt; loading something special<span class="dots">...</span></p>
+      </div>
+      <button id="unlock" class="main-btn">ОТКРЫТЬ ПОСЛАНИЕ <span>↗</span></button>
+      <div class="footer">ONLY FOR ONE PERSON ♥</div>
+    </section>
+
+    <section id="message" class="screen">
+      <div class="tiny">CONNECTION ESTABLISHED</div>
+      <div class="eyebrow">У ТЕБЯ ЕСТЬ НОВОЕ СООБЩЕНИЕ</div>
+      <h2>Это всё —<br><em>для тебя.</em></h2>
+      <p class="message-copy">Иногда сложно подобрать слова, чтобы описать, насколько человек важен. Поэтому я решил собрать их все в одном месте.</p>
+      <button id="showHeart" class="main-btn">ПОСМОТРЕТЬ ❤️</button>
+      <div class="footer">MESSAGE UNLOCKED</div>
+    </section>
+
+    <section id="heartScreen" class="screen heart-screen">
+      <div class="tiny">A THOUSAND WAYS TO SAY IT</div>
+      <div id="heart" aria-label="Сердце из слов"></div>
+      <h2 class="final-title">Я тебя люблю</h2>
+      <p class="final-copy">На всех языках мира. И даже больше.</p>
+      <button id="again" class="text-btn">Посмотреть ещё раз ↻</button>
+      <div class="footer">END OF TRANSMISSION ♥</div>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

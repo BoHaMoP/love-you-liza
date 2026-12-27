@@ -31,3 +31,13 @@ h2 em{font-style:normal;color:#ff789b}
 .final-copy{font-size:13px;color:#c9aab6;margin:9px 0}
 .text-btn{border:0;background:none;color:#d88ca3;padding:12px;font-size:12px;cursor:pointer}
 @media(max-height:650px){.screen{min-height:calc(100dvh - 35px)}.orb{margin:18px 0}.terminal{padding:10px 14px}.main-btn{margin-top:18px}#heart{height:48vh}}
+
+.music-card{width:min(100%,310px);margin:14px auto 0;padding:12px 14px;border:1px solid #6b3348;border-radius:14px;background:#100b10aa;text-align:left}
+.music-caption{font:9px ui-monospace,monospace;letter-spacing:.2em;color:#c77b96}
+.music-title{font-size:13px;font-weight:650;color:#f5c0d0;margin-top:5px}
+.music-note{font-size:11px;color:#a98b98;margin-top:3px}
+.music-player{margin-top:10px;min-height:72px;display:grid;place-items:center;border-radius:9px;overflow:hidden;background:#1b1018}
+.music-player iframe{display:block;width:100%;aspect-ratio:16/9;border:0}
+.music-placeholder{padding:16px 8px;text-align:center;color:#b78a9a;font-size:11px}
+.heart-screen{padding-bottom:48px}
+@media(max-height:760px){.music-card{margin-top:8px;padding:8px 10px}.music-player iframe{max-height:100px}}

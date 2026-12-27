@@ -94,39 +94,6 @@ bot.action("get_prediction", async (ctx) => {
   }
 });
 
-bot.command("testletter", async (ctx) => {
-  if (!CHAT_ID) {
-    await ctx.reply("Не задан CHAT_ID в настройках Render.");
-    return;
-  }
-
-  await ctx.reply("Отправляю Лизе тестовое письмо и предсказание… 💌");
-
-  const letterSent = await generateAndSendWithRetry(
-    () => generateLetter(),
-    (text) => "🧪 Тестовое письмо\n" + text,
-    CHAT_ID,
-    "test letter"
-  );
-  if (!letterSent) {
-    await ctx.reply("Не удалось доставить тестовое письмо Лизе после нескольких попыток.");
-    return;
-  }
-
-  const predictionSent = await generateAndSendWithRetry(
-    () => generatePrediction(),
-    (text) => "🔮 Предсказание на сегодня\n" + text,
-    CHAT_ID,
-    "test prediction"
-  );
-  if (!predictionSent) {
-    await ctx.reply("Письмо доставлено Лизе, но предсказание отправить не удалось.");
-    return;
-  }
-
-  await ctx.reply("Оба тестовых сообщения доставлены! ❤️");
-});
-
 async function generateLetter() {
   if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
 

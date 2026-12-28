@@ -146,13 +146,17 @@ test("latest screenshot remains available for follow-up turns without retaining 
   assert.equal(imageEntries[0].parts[0].inlineData.data, "aW1hZ2Uy");
 });
 
-test("parts mode prompt forbids invented OEM numbers and unverified fitment", () => {
+test("parts mode understands follow-ups and uses grounded search without personal context", () => {
   const { buildPartsInstruction } = require("../lib/conversation");
-  assert.match(buildPartsInstruction(), /не угадывать совместимость/);
-  assert.match(buildPartsInstruction(), /нет доступа к живым каталогам/);
-  const payload = createChatPayload(getUserProfile(476515161), [], "подбери номер", { partsMode: true });
-  assert.match(payload.systemInstruction.parts[0].text, /специалист по идентификации автомобильных запчастей/);
-  assert.deepEqual(payload.tools, [{ googleSearch: {} }]);
+  const instruction = buildPartsInstruction();
+  assert.match(instruction, /КАК ПОНИМАТЬ ПОЛЬЗОВАТЕЛЯ/);
+  assert.match(instruction, /короткие фразы/);
+  assert.match(instruction, /Google Search grounding/);
+  assert.match(instruction, /OEM/);
+  const payload = createChatPayload(getUserProfile(476515161), [], "дай номер Lesjofors", { partsMode: true });
+  assert.match(payload.systemInstruction.parts[0].text, /специалист по подбору автомобильных запчастей/);
   assert.doesNotMatch(payload.systemInstruction.parts[0].text, /Лев|гороскоп|романтичн/iu);
   assert.deepEqual(payload.tools, [{ googleSearch: {} }]);
+  const imagePayload = createImageChatPayload(getUserProfile(476515161), [], "найди номер", "aW1hZ2U=", "image/jpeg", { partsMode: true });
+  assert.deepEqual(imagePayload.tools, [{ googleSearch: {} }]);
 });

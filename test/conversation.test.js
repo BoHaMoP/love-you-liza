@@ -153,4 +153,5 @@ test("parts mode prompt forbids invented OEM numbers and unverified fitment", ()
   const payload = createChatPayload(getUserProfile(476515161), [], "подбери номер", { partsMode: true });
   assert.match(payload.systemInstruction.parts[0].text, /специалист по идентификации автомобильных запчастей/);
   assert.doesNotMatch(payload.systemInstruction.parts[0].text, /Лев|гороскоп|романтичн/iu);
+  assert.deepEqual(payload.tools, [{ googleSearch: {} }]);
 });

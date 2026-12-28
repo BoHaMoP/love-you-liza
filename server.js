@@ -124,7 +124,6 @@ app.post("/api/miniapp/ttt/:token/move",(req,res)=>{
  return res.json({ok:true,aiMoved:!!result.aiMoved,status:g.status});
 });
 app.post("/api/miniapp/ttt/:token/resign",(req,res)=>{const userId=miniAppAuth(req,res);if(!userId)return;const result=resignTicTacToe(ticTacToeState,req.params.token,userId);if(!result.resigned)return res.status(409).json({error:"Нельзя завершить эту игру."});res.json({ok:true});});
-\n
 app.post("/api/miniapp/games/:type/invite",async(req,res)=>{
  const userId=miniAppAuth(req,res);if(!userId)return;const type=req.params.type;if(!["rps","coin","vibe"].includes(type))return res.status(400).json({error:"Неизвестная игра."});
  const actor=getUserProfile(userId),recipient=getPartnerProfile(actor),token=crypto.randomBytes(6).toString("hex"),created=coupleGames.createInvite(coupleGamesState,token,type,userId,String(recipient.id));if(!created.created)return res.status(409).json({error:"У вас уже есть незавершённая игра ❤️"});

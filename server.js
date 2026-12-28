@@ -38,6 +38,7 @@ const {
   buildWeeklyResolutionMessages
 } = require("./lib/weekly-surprise");
 const { MAIN_MENU_ACTIONS } = require("./lib/main-menu");
+const coupleGames = require("./lib/couple-games");
 const {
   createTicTacToeState,
   createTicTacToeInvite,
@@ -137,6 +138,7 @@ const chatRateLimits = new Map();
 const recentInteractiveByType = new Map();
 const weeklySurpriseState = createWeeklySurpriseState();
 const ticTacToeState = createTicTacToeState();
+const coupleGamesState = coupleGames.createState();
 const ticTacToeTimers = new Map();
 const weeklySurpriseTimers = new Map();
 let weeklyProposalGenerationInFlight = false;
@@ -151,6 +153,12 @@ bot.action("fun:game", async ctx => {
     "🎮 Игры для двоих\n\nВыбери игру, в которую хотите сыграть вместе:",
     Markup.inlineKeyboard([
       [Markup.button.callback("⭕ Крестики-нолики", "ttt:new")],
+      [Markup.button.callback("✊ Камень, ножницы, бумага", "cg:new:rps")],
+      [Markup.button.callback("🪙 Орёл или решка", "cg:new:coin")],
+      [Markup.button.callback("💞 Что выберешь?", "cg:new:choice")],
+      [Markup.button.callback("🧠 Насколько хорошо ты меня знаешь?", "cg:new:know")],
+      [Markup.button.callback("⚡ Любовный блиц", "cg:new:quiz")],
+      [Markup.button.callback("🔎 Угадай слово", "cg:new:word")],
       [Markup.button.callback("⬅️ Назад в меню", "main_menu")]
     ])
   ).catch(err => console.error("Could not open games submenu:", err.message));
@@ -171,6 +179,49 @@ bot.action("main_menu", async ctx => {
       return [button()];
     }))
   ).catch(err => console.error("Could not return to main menu:", err.message));
+});
+
+
+bot.action(/^cg:new:(rps|coin|choice|know|quiz|word)$/, async ctx => {
+  const type = ctx.match[1];
+  await ctx.answerCbQuery("Готовлю игру… 🎮");
+  await createCoupleGameInvitation(ctx, type);
+});
+bot.action(/^cg:(accept|decline|cancel):([a-f0-9]{12})$/, async ctx => {
+  const action = ctx.match[1], token = ctx.match[2], actor = ctx.state.profile;
+  if (action === "cancel") {
+    const result = coupleGames.cancel(coupleGamesState, token, actor.id);
+    if (!result.ok) return ctx.answerCbQuery("Приглашение уже недействительно.");
+    await ctx.answerCbQuery("Приглашение отменено.");
+    await ctx.editMessageReplyMarkup({inline_keyboard:[]}).catch(()=>{});
+    await sendWeeklyNotice(result.game.recipientId, "Приглашение отменено. В другой раз сыграете ❤️");
+    return;
+  }
+  const result = coupleGames.resolveInvite(coupleGamesState, token, actor.id, action);
+  if (!result.ok) {
+    await ctx.answerCbQuery(result.reason === "not_recipient" ? "Это приглашение предназначено другому игроку." : "Приглашение уже недействительно.", {show_alert: result.reason === "not_recipient"});
+    return;
+  }
+  await ctx.answerCbQuery(action === "accept" ? "Начинаем! ❤️" : "Ответ отправлен");
+  await ctx.editMessageReplyMarkup({inline_keyboard:[]}).catch(()=>{});
+  if (action === "decline") {
+    await sendWeeklyNotice(result.game.initiatorId, actor.name + " пока не хочет играть. Можно попробовать позже ❤️");
+    return;
+  }
+  await sendCoupleGameChoices(result.game);
+});
+bot.action(/^cg:pick:([a-f0-9]{12}):(\\d)$/, async ctx => {
+  const token=ctx.match[1], index=Number(ctx.match[2]), actor=ctx.state.profile;
+  const result=coupleGames.choose(coupleGamesState,token,actor.id,index);
+  if(!result.ok) return ctx.answerCbQuery("Этот выбор уже недоступен.");
+  await ctx.answerCbQuery(result.finished ? "Оба выбрали! ❤️" : "Выбор сохранён тайно ❤️");
+  await ctx.editMessageReplyMarkup({inline_keyboard:[]}).catch(()=>{});
+  if(result.finished){
+    const game=result.game, catalog=coupleGames.CATALOG[game.type];
+    const first=getUserProfile(game.initiatorId), second=getUserProfile(game.recipientId);
+    const text=`🎮 ${catalog.title}\n\n${catalog.question ? catalog.question+"\n" : ""}${first.name}: ${catalog.options[game.choices[game.initiatorId]]}\n${second.name}: ${catalog.options[game.choices[game.recipientId]]}\n\n${coupleGames.outcome(game)}`;
+    await sendWeeklyNotice(first.id,text); await sendWeeklyNotice(second.id,text);
+  }
 });
 
 bot.action("ttt:new", async ctx => {
@@ -200,6 +251,38 @@ bot.action("weekly_surprise", async ctx => {
 bot.action(/^weekly:(accept|decline):([a-f0-9]{12}):(\d{7,12})$/, async ctx => {
   await resolveWeeklySurpriseAction(ctx, ctx.match[1], ctx.match[2], ctx.match[3]);
 });
+
+
+async function createCoupleGameInvitation(ctx, type) {
+  const initiator=ctx.state.profile, recipient=getPartnerProfile(initiator), token=crypto.randomBytes(6).toString("hex");
+  const result=coupleGames.createInvite(coupleGamesState,token,type,initiator.id,recipient.id);
+  if(!result.created){ await ctx.reply("У вас уже есть незавершённая игра или приглашение. Сначала закончите её ❤️"); return; }
+  const game=coupleGames.CATALOG[type];
+  try {
+    const invite=await bot.telegram.sendMessage(recipient.id,`🎮 ${initiator.name} приглашает тебя: ${game.title}!\n\n${game.prompt}\n\nНа ответ есть 1 минута ❤️`,
+      Markup.inlineKeyboard([[Markup.button.callback("❤️ Играть",`cg:accept:${token}`),Markup.button.callback("Не сейчас",`cg:decline:${token}`)]]));
+    result.game.inviteMessageId=invite.message_id;
+    const cancel=Markup.inlineKeyboard([[Markup.button.callback("Отменить приглашение",`cg:cancel:${token}`)]]);
+    if(ctx.callbackQuery?.message) await ctx.editMessageText(`Приглашение на игру «${game.title}» отправлено ${recipient.name}! ❤️`,cancel).catch(()=>ctx.reply("Приглашение отправлено ❤️",cancel));
+    else await ctx.reply("Приглашение отправлено ❤️",cancel);
+    const timer=setTimeout(async()=>{
+      const g=coupleGamesState.games.get(token); if(!g||g.status!=="pending")return;
+      g.status="expired"; coupleGamesState.pendingByUser.delete(g.initiatorId); coupleGamesState.pendingByUser.delete(g.recipientId);
+      await bot.telegram.editMessageReplyMarkup(recipient.id,invite.message_id,undefined,{inline_keyboard:[]}).catch(()=>{});
+      await sendWeeklyNotice(initiator.id,"⌛ Приглашение истекло. Можно попробовать ещё раз ❤️");
+    },60_000); timer.unref?.();
+  } catch(err) {
+    coupleGamesState.games.delete(token); coupleGamesState.pendingByUser.delete(initiator.id); coupleGamesState.pendingByUser.delete(recipient.id);
+    console.error("Couple game invitation failed:",err.message); await ctx.reply("Не получилось отправить приглашение. Попробуй позже ❤️");
+  }
+}
+async function sendCoupleGameChoices(game) {
+  const catalog=coupleGames.CATALOG[game.type];
+  for(const id of [game.initiatorId,game.recipientId]){
+    const buttons=catalog.options.map((option,index)=>[Markup.button.callback(option,`cg:pick:${game.token}:${index}`)]);
+    await bot.telegram.sendMessage(id,`🎮 ${catalog.title}\n\n${catalog.prompt}\n\nВыбери ответ — он останется тайным, пока второй игрок тоже не выберет ❤️`,Markup.inlineKeyboard(buttons));
+  }
+}
 
 function clearTicTacToeTimers(token) {
   const timers = ticTacToeTimers.get(token);

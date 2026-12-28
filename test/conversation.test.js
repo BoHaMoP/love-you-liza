@@ -6,12 +6,14 @@ const { getUserProfile } = require("../lib/personalization");
 const {
   MAX_MESSAGE_LENGTH,
   VOICE_MAX_BYTES,
+  IMAGE_MAX_BYTES,
   VOICE_MAX_DURATION_SECONDS,
   TRANSCRIPTION_PROMPT,
   SECURITY_REFUSAL,
   buildConversationInstruction,
   buildChatContents,
   createChatPayload,
+  createImageChatPayload,
   createTranscriptionPayload,
   isRestrictedControlRequest,
   containsSensitiveMaterial,
@@ -19,7 +21,8 @@ const {
   getVoiceMimeType,
   isMessageTooLong,
   allowRequest,
-  appendExchange
+  appendExchange,
+  appendImageExchange
 } = require("../lib/conversation");
 const { readResponseWithLimit } = require("../lib/voice");
 const { buildInteractivePrompt } = require("../lib/interactive");

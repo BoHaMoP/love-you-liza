@@ -116,3 +116,16 @@ test("audio response reader enforces size limit and rejects failed/empty downloa
   await assert.rejects(() => readResponseWithLimit(new Response(null), 4), /empty/);
   await assert.rejects(() => readResponseWithLimit(new Response("bad", { status: 500 }), 4), /download failed/);
 });
+
+
+test("image chat payload sends screenshot bytes and user intent to Gemini", () => {
+  const profile = getUserProfile(476515161);
+  const payload = createImageChatPayload(profile, [], "Что написано на скриншоте?", "aW1hZ2U=", "image/png");
+  const parts = payload.contents.at(-1).parts;
+  assert.deepEqual(parts[0].inlineData, { mimeType: "image/png", data: "aW1hZ2U=" });
+  assert.match(parts[1].text, /Проанализируй изображение и мой запрос/);
+  assert.equal(parts[2].text, "Что написано на скриншоте?");
+  assert.match(payload.systemInstruction.parts[0].text, /Кирилл/);
+  assert.equal(IMAGE_MAX_BYTES, 8 * 1024 * 1024);
+  assert.throws(() => createImageChatPayload(profile, [], "вопрос", "abc", "image/gif"), /supported image/);
+});

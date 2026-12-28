@@ -55,7 +55,6 @@ const app = express();
 app.use(express.json());
 app.use(express.static("public"));
 app.get("/health", (_req, res) => res.status(200).send("ok"));
-app.get(WEBHOOK_PATH, (_req, res) => res.status(200).send("Telegram webhook endpoint is awake."));
 
 const bot = new Telegraf(BOT_TOKEN);
 

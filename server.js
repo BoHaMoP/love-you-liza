@@ -73,7 +73,7 @@ app.use(express.json());
 app.use(express.static("public"));
 app.get("/health", (_req, res) => res.status(200).send("ok"));
 app.get("/api/miniapp/word/:token", (req, res) => {
-  const auth = validateTelegramWebAppInitData(req.get("Authorization")?.replace(/^tma\\s+/i, ""), BOT_TOKEN);
+  const auth = validateTelegramWebAppInitData(req.get("Authorization")?.replace(/^tma\s+/i, ""), BOT_TOKEN);
   if (!auth.ok) return res.status(401).json({ error: "Открой игру через Telegram ❤️" });
   const game = coupleGamesState.games.get(req.params.token);
   if (!game || game.type !== "word" || ![game.initiatorId, game.recipientId].includes(String(auth.user.id))) return res.status(404).json({ error: "Игра не найдена или это не твоя игра." });
@@ -95,7 +95,7 @@ app.get("/api/miniapp/word/:token", (req, res) => {
   return res.json(result);
 });
 app.post("/api/miniapp/word/:token/answer", (req,res) => {
-  const auth=validateTelegramWebAppInitData(req.get("Authorization")?.replace(/^tma\\s+/i,""),BOT_TOKEN);
+  const auth=validateTelegramWebAppInitData(req.get("Authorization")?.replace(/^tma\s+/i,""),BOT_TOKEN);
   if(!auth.ok)return res.status(401).json({error:"Не удалось подтвердить Telegram."});
   const game=coupleGamesState.games.get(req.params.token);
   if(!game||game.type!=="word"||![game.initiatorId,game.recipientId].includes(String(auth.user.id)))return res.status(404).json({error:"Игра не найдена."});
@@ -104,7 +104,7 @@ app.post("/api/miniapp/word/:token/answer", (req,res) => {
   return res.json({ok:true,roundFinished:result.roundFinished,finished:result.finished});
 });
 app.post("/api/miniapp/word/:token/hint", (req,res) => {
-  const auth=validateTelegramWebAppInitData(req.get("Authorization")?.replace(/^tma\\s+/i,""),BOT_TOKEN);
+  const auth=validateTelegramWebAppInitData(req.get("Authorization")?.replace(/^tma\s+/i,""),BOT_TOKEN);
   if(!auth.ok)return res.status(401).json({error:"Не удалось подтвердить Telegram."});
   const game=coupleGamesState.games.get(req.params.token);
   if(!game||game.type!=="word"||game.status!=="active"||![game.initiatorId,game.recipientId].includes(String(auth.user.id)))return res.status(404).json({error:"Подсказка недоступна."});
@@ -334,7 +334,7 @@ async function createCoupleGameInvitation(ctx, type) {
 async function sendCoupleGameChoices(game) {
   const catalog=coupleGames.CATALOG[game.type];
   if(game.type==="word"){
-    const baseUrl=(RENDER_EXTERNAL_URL||WEBAPP_URL).replace(/\\/$/,"");
+    const baseUrl=(RENDER_EXTERNAL_URL||WEBAPP_URL).replace(/\/$/,"");
     const launchUrl=`${baseUrl}/games/word/?token=${encodeURIComponent(game.token)}`;
     const keyboard=Markup.inlineKeyboard([[Markup.button.webApp("Открыть игру ❤️",launchUrl)]]);
     await bot.telegram.sendMessage(game.initiatorId,"🔎 Игра «Угадай слово» готова! Открой игровое поле ❤️",keyboard);

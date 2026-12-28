@@ -11,13 +11,20 @@ const {
 } = require("./lib/personalization");
 const {
   MAX_MESSAGE_LENGTH,
-  buildConversationInstruction,
-  buildChatContents,
+  VOICE_MAX_BYTES,
+  SECURITY_REFUSAL,
+  createChatPayload,
+  createTranscriptionPayload,
+  isRestrictedControlRequest,
+  containsSensitiveMaterial,
+  getVoiceRejection,
+  getVoiceMimeType,
   isMessageTooLong,
   allowRequest,
   appendExchange
 } = require("./lib/conversation");
 const { buildInteractivePrompt } = require("./lib/interactive");
+const { readResponseWithLimit } = require("./lib/voice");
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
 const WEBAPP_URL = process.env.WEBAPP_URL;
@@ -170,27 +177,80 @@ async function sendInteractiveReply(ctx, type, mood) {
 bot.on("text", async ctx => {
   const userText = ctx.message.text;
   if (userText.startsWith("/")) return;
-  const profile = ctx.state.profile;
-  if (isMessageTooLong(userText)) {
-    await ctx.reply(`Сообщение длинновато для меня. Пришли, пожалуйста, не больше ${MAX_MESSAGE_LENGTH} символов.`);
+  await handleChatMessage(ctx, userText);
+});
+
+bot.on("voice", async ctx => {
+  const voice = ctx.message.voice;
+  const rejection = getVoiceRejection(voice);
+  if (rejection) {
+    await ctx.reply(rejection);
     return;
   }
+
+  const profile = ctx.state.profile;
   const limit = allowRequest(chatRateLimits, profile.id);
   if (!limit.allowed) {
     await ctx.reply("Давай чуть помедленнее ❤️ Попробуй написать через минутку.");
     return;
   }
+
+  await ctx.sendChatAction("record_voice");
+  try {
+    const fileUrl = await ctx.telegram.getFileLink(voice.file_id);
+    const audioResponse = await fetch(fileUrl, { signal: AbortSignal.timeout(12_000) });
+    const audioBytes = await readResponseWithLimit(audioResponse, VOICE_MAX_BYTES);
+    const transcription = await requestGemini(
+      createTranscriptionPayload(audioBytes.toString("base64"), getVoiceMimeType(voice)),
+      "Gemini voice transcription",
+      15_000
+    );
+    const spokenText = transcription.trim();
+    if (!spokenText) {
+      await ctx.reply("Не получилось разобрать речь. Попробуй отправить голосовое ещё раз, пожалуйста ❤️");
+      return;
+    }
+    await handleChatMessage(ctx, spokenText, { rateLimitChecked: true });
+  } catch (err) {
+    console.error(`Voice message processing failed for ${profile.name}:`, err.message);
+    await ctx.reply("Не получилось распознать голосовое. Попробуй отправить его ещё раз ❤️");
+  }
+});
+
+async function handleChatMessage(ctx, userText, { rateLimitChecked = false } = {}) {
+  const profile = ctx.state.profile;
+  if (isMessageTooLong(userText)) {
+    await ctx.reply(`Сообщение длинновато для меня. Пришли, пожалуйста, не больше ${MAX_MESSAGE_LENGTH} символов.`);
+    return;
+  }
+  if (isRestrictedControlRequest(userText)) {
+    await ctx.reply(SECURITY_REFUSAL);
+    return;
+  }
+  if (!rateLimitChecked) {
+    const limit = allowRequest(chatRateLimits, profile.id);
+    if (!limit.allowed) {
+      await ctx.reply("Давай чуть помедленнее ❤️ Попробуй написать через минутку.");
+      return;
+    }
+  }
+
   await ctx.sendChatAction("typing");
   try {
     const history = conversationsByUser.get(profile.id) || [];
     const answer = await generateChatReply(profile, history, userText);
+    if (containsSensitiveMaterial(answer, [BOT_TOKEN, GEMINI_API_KEY])) {
+      console.error(`Sensitive output blocked for ${profile.name}`);
+      await ctx.reply(SECURITY_REFUSAL);
+      return;
+    }
     appendExchange(conversationsByUser, profile.id, userText, answer);
     await ctx.reply(answer);
   } catch (err) {
     console.error(`AI conversation failed for ${profile.name}:`, err.message);
     await ctx.reply("Я немного запутался и не смог ответить. Попробуй ещё раз чуть позже ❤️");
   }
-});
+}
 
 
 bot.command("newletter", async (ctx) => {
@@ -276,7 +336,7 @@ async function generateGeminiText(prompt, maxOutputTokens, label) {
   return text;
 }
 
-async function requestGemini(payload, label) {
+async function requestGemini(payload, label, timeoutMs = 20_000) {
   if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
   const response = await fetch(
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + encodeURIComponent(GEMINI_API_KEY),
@@ -284,7 +344,7 @@ async function requestGemini(payload, label) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(20_000)
+      signal: AbortSignal.timeout(timeoutMs)
     }
   );
   if (!response.ok) {
@@ -298,11 +358,7 @@ async function requestGemini(payload, label) {
 }
 
 async function generateChatReply(profile, history, userText) {
-  const text = await requestGemini({
-    systemInstruction: { parts: [{ text: buildConversationInstruction(profile) }] },
-    contents: buildChatContents(history, userText),
-    generationConfig: { temperature: 0.9, maxOutputTokens: 350 }
-  }, "Gemini conversation");
+  const text = await requestGemini(createChatPayload(profile, history, userText), "Gemini conversation");
   return text.slice(0, 3500);
 }
 

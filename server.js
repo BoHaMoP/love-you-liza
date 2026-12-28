@@ -105,13 +105,25 @@ app.post("/api/miniapp/word/:token/answer", async (req,res) => {
   if(!game||game.type!=="word"||![game.initiatorId,game.recipientId].includes(String(auth.user.id)))return res.status(404).json({error:"Игра не найдена."});
   let result;
   if(game.solo){
-    let aiIndex=game.rounds[game.round]?.answer??0;
+    const r=game.rounds[game.round];
+    if(!r)return res.status(409).json({error:"Раунд уже завершён. Обнови игру ❤️"});
+    let aiIndex;
     try{
-      const r=game.rounds[game.round];
-      const raw=await generateGeminiText("Ты играешь в загадку как обычный соперник. Самостоятельно разгадай её и выбери один вариант. Не подстраивайся под игрока.\\nЗагадка: "+r.riddle+"\\nВарианты: "+r.options.map((x,i)=>i+": "+x).join("\\n")+"\\nВерни только одну цифру от 0 до 3 без пояснений.",40,"Word game AI move");
-      const parsed={choice:Number(raw.match(/[0-3]/)?.[0])};
-      if(Number.isInteger(parsed.choice)&&parsed.choice>=0&&parsed.choice<r.options.length)aiIndex=parsed.choice;
-    }catch(err){console.warn("Word game AI fallback:",err.message);}
+      const raw=await generateGeminiText(
+        "Ты участник игры в загадки. Самостоятельно реши загадку и выбери самый подходящий вариант. Не подстраивайся под игрока.\\nЗагадка: "+r.riddle+"\\nВарианты:\\n"+r.options.map((x,i)=>i+": "+x).join("\\n")+"\\nОтветь строго одной цифрой от 0 до "+(r.options.length-1)+". Без текста и пояснений.",
+        40,
+        "Word game AI move"
+      );
+      const match=raw.trim().match(/^([0-3])(?:[.)])?$/);
+      if(!match||Number(match[1])>=r.options.length){
+        console.warn("Word game AI returned an invalid choice:",raw.slice(0,120));
+        return res.status(502).json({error:"ШИ не смог выбрать вариант в этом раунде. Нажми ответ ещё раз ❤️"});
+      }
+      aiIndex=Number(match[1]);
+    }catch(err){
+      console.error("Word game AI move failed:",err.message);
+      return res.status(502).json({error:"Сейчас ШИ не может ответить. Попробуй ещё раз через несколько секунд ❤️"});
+    }
     result=coupleGames.chooseSoloWord(coupleGamesState,req.params.token,String(auth.user.id),Number(req.body?.choice),aiIndex);
   }else result=coupleGames.choose(coupleGamesState,req.params.token,String(auth.user.id),Number(req.body?.choice));
   if(!result.ok)return res.status(409).json({error:"Ответ уже отправлен или этот вариант недоступен."});

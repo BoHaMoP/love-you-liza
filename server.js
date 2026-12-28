@@ -839,9 +839,22 @@ async function requestGemini(payload, label, timeoutMs = 40_000) {
       );
 
       if (!response.ok) {
-        const details = await response.text();
-        const error = new Error(`${label} API error ${response.status}: ${details.slice(0, 300)}`);
+        const rawDetails = await response.text();
+        let parsedDetails;
+        try {
+          parsedDetails = JSON.parse(rawDetails);
+        } catch {
+          parsedDetails = null;
+        }
+
+        // Keep Google error details for diagnosis without exposing the API key.
+        const diagnosticDetails = (parsedDetails ? JSON.stringify(parsedDetails) : rawDetails)
+          .replaceAll(GEMINI_API_KEY, "[REDACTED_API_KEY]")
+          .replaceAll("?key=" + GEMINI_API_KEY, "?key=[REDACTED]");
+        const error = new Error(`${label} API error ${response.status}: ${diagnosticDetails.slice(0, 6000)}`);
         error.status = response.status;
+        error.apiDetails = parsedDetails?.error || parsedDetails;
+        console.error(`${label} Google API response (HTTP ${response.status}):`, diagnosticDetails.slice(0, 6000));
         throw error;
       }
 

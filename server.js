@@ -2,6 +2,13 @@ const express = require("express");
 const { Telegraf, Markup } = require("telegraf");
 const cron = require("node-cron");
 const crypto = require("crypto");
+const {
+  getUserProfile,
+  getDailyRecipients,
+  buildLetterPrompt,
+  buildHoroscopePrompt,
+  rememberUnique
+} = require("./lib/personalization");
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
 const WEBAPP_URL = process.env.WEBAPP_URL;
@@ -24,6 +31,28 @@ app.get("/health", (_req, res) => res.status(200).send("ok"));
 
 const bot = new Telegraf(BOT_TOKEN);
 
+bot.use(async (ctx, next) => {
+  const profile = getUserProfile(ctx.from?.id);
+  if (!profile) {
+    if (ctx.callbackQuery) {
+      await ctx.answerCbQuery("Этот бот доступен только Кириллу и Лизе ❤️").catch(() => {});
+    } else if (ctx.chat?.type === "private" && ctx.from) {
+      await ctx.reply("Извини, этот бот доступен только Кириллу и Лизе ❤️");
+    }
+    return;
+  }
+
+  if (ctx.chat?.type !== "private") {
+    if (ctx.callbackQuery) {
+      await ctx.answerCbQuery("Используй бота в личном чате ❤️").catch(() => {});
+    }
+    return;
+  }
+
+  ctx.state.profile = profile;
+  return next();
+});
+
 app.post(WEBHOOK_PATH, async (req, res) => {
   if (req.get("X-Telegram-Bot-Api-Secret-Token") !== WEBHOOK_SECRET) {
     return res.sendStatus(403);
@@ -44,16 +73,18 @@ bot.telegram.setMyName("Почта любви").catch((err) => {
 bot.telegram.setMyCommands([
   { command: "start", description: "Открыть главное меню ❤️" },
   { command: "newletter", description: "Получить новое письмо 💌" },
-  { command: "prediction", description: "Получить предсказание 🔮" },
-  { command: "testletter", description: "Тестовое письмо и предсказание для Кирилла" },
+  { command: "prediction", description: "Получить гороскоп 🔮" },
 ]).catch((err) => {
   console.error("Could not register bot menu commands:", err.message);
 });
 
 bot.start(async (ctx) => {
-  console.log("Telegram chat ID (set this as CHAT_ID in Render):", ctx.chat.id);
+  const profile = ctx.state.profile;
+  const greeting = profile.id === "2018997626"
+    ? "Елизавета, Кирилл старался для тебя! 🥹❤️\n\n💌 Для тебя есть кое-что особенное.\nНажми кнопку ниже, чтобы открыть секретное послание."
+    : "Кирилл, Лиза приготовила для тебя кое-что особенное ❤️\n\nНажми кнопку ниже, чтобы открыть ваше послание.";
   await ctx.reply(
-    "Елизавета, Кирилл старался для тебя! 🥹❤️\n\n💌 Для тебя есть кое-что особенное.\nНажми кнопку ниже, чтобы открыть секретное послание.",
+    greeting,
     Markup.inlineKeyboard([
       [Markup.button.webApp("❤️ Открыть секрет", WEBAPP_URL)],
       [Markup.button.callback("💌 Получить новое письмо", "get_new_letter")],
@@ -70,61 +101,32 @@ bot.command("help", (ctx) =>
 bot.command("newletter", async (ctx) => {
   await ctx.reply("Готовлю для тебя новое письмо… 💌");
   const sent = await generateAndSendWithRetry(
-    () => generateLetter(),
+    () => generateLetter(ctx.state.profile),
     (text) => text,
     ctx.chat.id,
-    "menu love letter"
+    `${ctx.state.profile.name} on-demand love letter`
   );
   if (!sent) await ctx.reply("Не получилось подготовить письмо. Попробуй ещё раз ❤️");
 });
 
 bot.command("prediction", async (ctx) => {
-  await ctx.reply("Готовлю твоё предсказание… 🔮");
+  await ctx.reply("Готовлю твой персональный гороскоп… 🔮");
   const sent = await generateAndSendWithRetry(
-    () => generatePrediction(),
-    (text) => "🔮 Предсказание на сегодня\n" + text,
+    () => generateHoroscope(ctx.state.profile),
+    (text) => "🔮 Твой гороскоп на сегодня\n\n" + text,
     ctx.chat.id,
-    "menu prediction"
+    `${ctx.state.profile.name} on-demand horoscope`
   );
-  if (!sent) await ctx.reply("Не получилось подготовить предсказание. Попробуй ещё раз ✨");
-});
-
-bot.command("testletter", async (ctx) => {
-  if (String(ctx.from?.id) !== "476515161" || ctx.chat?.type !== "private") {
-    return ctx.reply("Эта команда доступна только Кириллу.");
-  }
-
-  await ctx.reply("Готовлю тестовое письмо и предсказание для Кирилла… 💌🔮");
-  const letterSent = await generateAndSendWithRetry(
-    () => generateLetter("Кирилл"),
-    (text) => text,
-    ctx.chat.id,
-    "test love letter for Kirill"
-  );
-  const predictionSent = await generateAndSendWithRetry(
-    () => generatePrediction("Кирилл"),
-    (text) => "🔮 Предсказание на сегодня\n" + text,
-    ctx.chat.id,
-    "test prediction for Kirill"
-  );
-
-  if (letterSent && predictionSent) {
-    await ctx.reply("Тестовое письмо и предсказание отправлены Кириллу ❤️");
-  } else {
-    await ctx.reply(
-      `Результат теста: письмо — ${letterSent ? "отправлено" : "не отправлено"}, ` +
-      `предсказание — ${predictionSent ? "отправлено" : "не отправлено"}.`
-    );
-  }
+  if (!sent) await ctx.reply("Не получилось подготовить гороскоп. Попробуй ещё раз ✨");
 });
 
 bot.action("get_new_letter", async (ctx) => {
   await ctx.answerCbQuery("Готовлю для тебя новое письмо… 💌");
   const sent = await generateAndSendWithRetry(
-    () => generateLetter(),
+    () => generateLetter(ctx.state.profile),
     (text) => text,
     ctx.chat.id,
-    "on-demand love letter"
+    `${ctx.state.profile.name} button love letter`
   );
   if (!sent) {
     await ctx.reply("Не получилось подготовить письмо. Попробуй нажать кнопку ещё раз ❤️");
@@ -134,106 +136,72 @@ bot.action("get_new_letter", async (ctx) => {
 bot.action("get_prediction", async (ctx) => {
   await ctx.answerCbQuery("Заглядываю в твоё предсказание… 🔮");
   const sent = await generateAndSendWithRetry(
-    () => generatePrediction(),
-    (text) => "🔮 Предсказание на сегодня\n" + text,
+    () => generateHoroscope(ctx.state.profile),
+    (text) => "🔮 Твой гороскоп на сегодня\n\n" + text,
     ctx.chat.id,
-    "on-demand prediction"
+    `${ctx.state.profile.name} button horoscope`
   );
   if (!sent) {
-    await ctx.reply("Не получилось подготовить предсказание. Попробуй нажать кнопку ещё раз ✨");
+    await ctx.reply("Не получилось подготовить гороскоп. Попробуй нажать кнопку ещё раз ✨");
   }
 });
 
-async function generateLetter(recipientName = "Лиза") {
-  if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
+const recentLettersByUser = new Map();
+const recentHoroscopesByUser = new Map();
 
-  const prompt = recipientName === "Кирилл"
-    ? "Напиши одно короткое, искреннее и непохожее на шаблон романтическое письмо для мужчины по имени Кирилл от его любимой Лизы. Язык: русский. 2–4 предложения. Каждый раз выбирай новое настроение или тему: нежность, благодарность, лёгкий юмор, поддержка, воспоминание, восхищение или уют. Не выдумывай конкретные общие события, которых тебе не сообщали. Добавь 1–3 уместных эмодзи прямо в текст, например ❤️ 🥰 😘 🌷 ✨ 🫶 💌, подбирая их под настроение письма; не перегружай текст. Без заголовка и без кавычек. Только текст письма."
-    : "Напиши одно короткое, искреннее и непохожее на шаблон романтическое письмо для девушки по имени Лиза от её любимого Кирилла. Язык: русский. 2–4 предложения. Каждый раз выбирай новое настроение или тему: нежность, благодарность, лёгкий юмор, поддержка, воспоминание, восхищение или уют. Не выдумывай конкретные общие события, которых тебе не сообщали. Добавь 1–3 уместных эмодзи прямо в текст, например ❤️ 🥰 😘 🌷 ✨ 🫶 💌, подбирая их под настроение письма; не перегружай текст. Без заголовка и без кавычек. Только текст письма.";
-
-  const response = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + encodeURIComponent(GEMINI_API_KEY),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{
-          parts: [{
-            text: prompt
-          }]
-        }],
-        generationConfig: { temperature: 1.0, maxOutputTokens: 180 }
-      })
-    }
-  );
-
-  if (!response.ok) {
-    const details = await response.text();
-    throw new Error("Gemini API error " + response.status + ": " + details.slice(0, 400));
-  }
-
-  const data = await response.json();
-  const text = data.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("").trim();
-  if (!text) throw new Error("Gemini returned an empty letter");
-  return "💌 Почта любви\n\n" + text;
-}
-
-
-const recentPredictions = [];
-
-function normalizePrediction(text) {
-  return text.toLocaleLowerCase("ru-RU").replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
-}
-
-async function generatePrediction(recipientName = "Лиза") {
-  if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
-
-  const recipientDescription = recipientName === "Кирилл"
-    ? "для парня по имени Кирилл"
-    : "для девушки по имени Лиза";
-
-  const today = new Intl.DateTimeFormat("ru-RU", {
+function getTodayInKyiv() {
+  return new Intl.DateTimeFormat("ru-RU", {
     timeZone: "Europe/Kyiv",
     weekday: "long",
     day: "numeric",
     month: "long"
   }).format(new Date());
+}
 
+async function generateGeminiText(prompt, maxOutputTokens, label) {
+  if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
   const response = await fetch(
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + encodeURIComponent(GEMINI_API_KEY),
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        contents: [{
-          parts: [{
-            text: "Составь одно короткое позитивное развлекательное предсказание в стиле лёгкого доброго гороскопа " + recipientDescription + " на текущий день (" + today + "). Язык: русский. 1–2 предложения. Варьируй темы и чередуй их, не зацикливайся на утре, кофе и встречах: финансы и покупки (например, приятная экономия, удачный выбор, небольшой денежный бонус или выгодная находка — только как шуточный позитивный прогноз, без обещаний дохода и советов об инвестициях); работа и дела; отношения и общение; дом и уют; планы и поездки; вдохновение и творчество; отдых и настроение; маленькие случайные удачи и приятные сюрпризы. В каждом предсказании выбирай одну основную тему и новую формулировку. Не делай все прогнозы про утро или кофе; упоминай их редко и только если это действительно подходит. Предсказание должно звучать естественно, тепло, немного загадочно и конкретно, как персональный гороскоп, но не обещать гарантированных событий и не касаться здоровья, опасностей или серьёзных жизненных решений. Добавь 1–2 подходящих эмодзи, не перегружая текст. Никаких подсказок, пояснений, обращений от имени Кирилла или дополнительных комментариев. Без заголовка и кавычек. Только текст предсказания. ОБЯЗАТЕЛЬНО: придумай полностью новое предсказание, не повторяй и не перефразируй предыдущие варианты. Уже использованные предсказания: " + (recentPredictions.length ? recentPredictions.slice(0, 10).join(" | ") : "пока нет") + "."
-          }]
-        }],
-        generationConfig: { temperature: 1.1, maxOutputTokens: 100 }
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 1.0, maxOutputTokens }
       })
     }
   );
-
   if (!response.ok) {
     const details = await response.text();
-    throw new Error("Gemini prediction error " + response.status + ": " + details.slice(0, 400));
+    throw new Error(`${label} API error ${response.status}: ${details.slice(0, 400)}`);
   }
-
   const data = await response.json();
   const text = data.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("").trim();
-  if (!text) throw new Error("Gemini returned an empty prediction");
-
-  const normalized = normalizePrediction(text);
-  if (recentPredictions.some(previous => normalizePrediction(previous) === normalized)) {
-    throw new Error("Gemini generated a duplicate prediction; requesting a fresh one");
-  }
-
-  recentPredictions.unshift(text);
-  if (recentPredictions.length > 20) recentPredictions.pop();
+  if (!text) throw new Error(`${label} returned empty content`);
   return text;
 }
 
+async function generateLetter(profile) {
+  if (!profile) throw new Error("Known user profile is required");
+  const text = await generateGeminiText(buildLetterPrompt(profile), 180, "Gemini letter");
+  if (!rememberUnique(recentLettersByUser, profile, text)) {
+    throw new Error("Gemini generated a repeated letter; requesting a fresh one");
+  }
+  return "💌 Почта любви\n\n" + text;
+}
+
+async function generateHoroscope(profile) {
+  if (!profile) throw new Error("Known user profile is required");
+  const text = await generateGeminiText(
+    buildHoroscopePrompt(profile, getTodayInKyiv()),
+    300,
+    "Gemini horoscope"
+  );
+  if (!rememberUnique(recentHoroscopesByUser, profile, text)) {
+    throw new Error("Gemini generated a repeated horoscope; requesting a fresh one");
+  }
+  return text;
+}
 async function generateAndSendWithRetry(generator, formatMessage, chatId, label) {
   const delays = [0, 5000, 15000];
   for (let attempt = 0; attempt < delays.length; attempt++) {
@@ -253,14 +221,9 @@ async function generateAndSendWithRetry(generator, formatMessage, chatId, label)
   return false;
 }
 
-let lastSentDate = null;
+const lastSentDateByUser = new Map();
 
-async function sendDailyLetter() {
-  if (!CHAT_ID) {
-    console.error("Daily letter skipped: set CHAT_ID in Render environment variables.");
-    return;
-  }
-
+async function sendDailyContent() {
   const kyivDate = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Kyiv",
     year: "numeric",
@@ -268,30 +231,30 @@ async function sendDailyLetter() {
     day: "2-digit"
   }).format(new Date());
 
-  if (lastSentDate === kyivDate) return;
+  for (const { profile, chatId } of getDailyRecipients(CHAT_ID)) {
+    if (lastSentDateByUser.get(profile.id) === kyivDate) continue;
 
-  const letterSent = await generateAndSendWithRetry(
-    () => generateLetter(),
-    (text) => text,
-    CHAT_ID,
-    "daily love letter"
-  );
-  if (!letterSent) return;
+    const letterSent = await generateAndSendWithRetry(
+      () => generateLetter(profile),
+      text => text,
+      chatId,
+      `${profile.name} daily love letter`
+    );
+    const horoscopeSent = await generateAndSendWithRetry(
+      () => generateHoroscope(profile),
+      text => `🔮 Гороскоп для ${profile.name} на сегодня\n\n${text}`,
+      chatId,
+      `${profile.name} daily horoscope`
+    );
 
-  const predictionSent = await generateAndSendWithRetry(
-    () => generatePrediction(),
-    (text) => "🔮 Предсказание на сегодня\n" + text,
-    CHAT_ID,
-    "daily prediction"
-  );
-  if (!predictionSent) return;
-
-  lastSentDate = kyivDate;
-  console.log("Daily letter and prediction confirmed by Telegram for", kyivDate);
+    if (letterSent && horoscopeSent) {
+      lastSentDateByUser.set(profile.id, kyivDate);
+      console.log(`Daily letter and horoscope confirmed for ${profile.name} on ${kyivDate}`);
+    }
+  }
 }
-
 // Every day at midnight in Kyiv. Render must keep this service running.
-cron.schedule("0 0 * * *", sendDailyLetter, { timezone: "Europe/Kyiv" });
+cron.schedule("0 0 * * *", sendDailyContent, { timezone: "Europe/Kyiv" });
 
 const server = app.listen(PORT, () => {
   console.log(`Server listening on ${PORT}`);

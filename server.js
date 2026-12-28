@@ -107,10 +107,12 @@ app.post("/api/miniapp/word/:token/answer", async (req,res) => {
   if(game.solo){
     const r=game.rounds[game.round];
     if(!r)return res.status(409).json({error:"Раунд уже завершён. Обнови игру ❤️"});
+    const playerChoice=Number(req.body?.choice);
+    if(!Number.isInteger(playerChoice)||playerChoice<0||playerChoice>=r.options.length)return res.status(400).json({error:"Выбери один из предложенных вариантов."});
     let aiIndex;
     try{
       const raw=await generateGeminiText(
-        "Ты участник игры в загадки. Самостоятельно реши загадку и выбери самый подходящий вариант. Не подстраивайся под игрока.\\nЗагадка: "+r.riddle+"\\nВарианты:\\n"+r.options.map((x,i)=>i+": "+x).join("\\n")+"\\nОтветь строго одной цифрой от 0 до "+(r.options.length-1)+". Без текста и пояснений.",
+        "Ты участник игры в загадки. Самостоятельно реши загадку и выбери самый подходящий вариант. Не подстраивайся под игрока.\nЗагадка: "+r.riddle+"\nВарианты:\n"+r.options.map((x,i)=>i+": "+x).join("\n")+"\nОтветь строго одной цифрой от 0 до "+(r.options.length-1)+". Без текста и пояснений.",
         40,
         "Word game AI move"
       );
@@ -124,7 +126,7 @@ app.post("/api/miniapp/word/:token/answer", async (req,res) => {
       console.error("Word game AI move failed:",err.message);
       return res.status(502).json({error:"Сейчас ШИ не может ответить. Попробуй ещё раз через несколько секунд ❤️"});
     }
-    result=coupleGames.chooseSoloWord(coupleGamesState,req.params.token,String(auth.user.id),Number(req.body?.choice),aiIndex);
+    result=coupleGames.chooseSoloWord(coupleGamesState,req.params.token,String(auth.user.id),playerChoice,aiIndex);
   }else result=coupleGames.choose(coupleGamesState,req.params.token,String(auth.user.id),Number(req.body?.choice));
   if(!result.ok)return res.status(409).json({error:"Ответ уже отправлен или этот вариант недоступен."});
   return res.json({ok:true,roundFinished:result.roundFinished,finished:result.finished,aiPlayed:!!game.solo});

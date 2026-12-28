@@ -284,7 +284,8 @@ bot.action(/^cg:(accept|decline|cancel):([a-f0-9]{12})$/, async ctx => {
     await sendWeeklyNotice(result.game.initiatorId, actor.name + " пока не хочет играть. Можно попробовать позже ❤️");
     return;
   }
-  if(result.game.type==="word"){await sendCoupleGameChoices(result.game);return;}\n  const launchUrl=miniAppBase()+"/games/?token="+encodeURIComponent(token);\n  const launchKeyboard=Markup.inlineKeyboard([[Markup.button.webApp("🎮 Открыть игру ❤️",launchUrl)]]);\n  await bot.telegram.sendMessage(result.game.initiatorId,"Игра готова! Открой Mini App ❤️",launchKeyboard);\n  await bot.telegram.sendMessage(result.game.recipientId,"Игра готова! Открой Mini App ❤️",launchKeyboard);
+  if(result.game.type==="word"){await sendCoupleGameChoices(result.game);return;}
+  const launchUrl=miniAppBase()+"/games/?token="+encodeURIComponent(token);\n  const launchKeyboard=Markup.inlineKeyboard([[Markup.button.webApp("🎮 Открыть игру ❤️",launchUrl)]]);\n  await bot.telegram.sendMessage(result.game.initiatorId,"Игра готова! Открой Mini App ❤️",launchKeyboard);\n  await bot.telegram.sendMessage(result.game.recipientId,"Игра готова! Открой Mini App ❤️",launchKeyboard);
 });
 bot.action(/^cg:pick:([a-f0-9]{12}):(\d)$/, async ctx => {
   const token=ctx.match[1], index=Number(ctx.match[2]), actor=ctx.state.profile;

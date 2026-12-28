@@ -1,6 +1,6 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),crypto=require("node:crypto"),http=require("node:http");
-const{validateTelegramWebAppInitData}=require("../lib/telegram-webapp-auth");
+const{validateTelegramWebAppInitData,extractTelegramWebAppInitData}=require("../lib/telegram-webapp-auth");
 function signIndependently(token,fields){
  const params=new URLSearchParams(fields);
  const check=[...params.entries()].filter(([k])=>k!=="hash").sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>`${k}=${v}`).join("\n");
@@ -54,4 +54,16 @@ test("validates the tma Authorization header through an actual HTTP request",asy
   const response=await fetch(`http://127.0.0.1:${server.address().port}/api/miniapp/word/test`,{headers:{Authorization:"tma "+raw}});
   const body=await response.json();assert.equal(response.status,200);assert.equal(body.userId,"476515161");
  }finally{await new Promise((resolve,reject)=>server.close(err=>err?reject(err):resolve()));}
+});
+
+test("matches Telegram's published HMAC validation example",()=>{
+ const token="5768337691:AAH5YkoiEuPk8-FZa32hStHTqXiLPtAEhx8";
+ const raw="query_id=AAHdF6IQAAAAAN0XohDhrOrc&user=%7B%22id%22%3A279058397%2C%22first_name%22%3A%22Vladislav%22%2C%22last_name%22%3A%22Kibenko%22%2C%22username%22%3A%22vdkfrost%22%2C%22language_code%22%3A%22ru%22%2C%22is_premium%22%3Atrue%7D&auth_date=1662771648&hash=c501b71e775f74ce10e377dea85a7ea24ecd640b223ea86dfe453e0eaed2e2b2";
+ const result=validateTelegramWebAppInitData(raw,token,{now:1662771700});
+ assert.equal(result.ok,true);assert.equal(result.user.id,"279058397");
+});
+test("extracts raw initData from Telegram Authorization header",()=>{
+ const raw="user=%7B%22id%22%3A1%7D&hash=abc";
+ assert.equal(extractTelegramWebAppInitData("tma "+raw),raw);
+ assert.equal(extractTelegramWebAppInitData(raw),raw);
 });

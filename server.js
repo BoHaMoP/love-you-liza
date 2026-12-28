@@ -61,7 +61,7 @@ const PORT = process.env.PORT || 3000;
 const RENDER_EXTERNAL_URL = process.env.RENDER_EXTERNAL_URL;
 const WEBHOOK_PATH = "/telegram/webhook";
 const WEBHOOK_SECRET = crypto.createHash("sha256").update(BOT_TOKEN || "").digest("hex");
-const { validateTelegramWebAppInitData } = require("./lib/telegram-webapp-auth");
+const { validateTelegramWebAppInitData, extractTelegramWebAppInitData } = require("./lib/telegram-webapp-auth");
 
 if (!BOT_TOKEN || !WEBAPP_URL) {
   console.error("Set BOT_TOKEN and WEBAPP_URL environment variables.");

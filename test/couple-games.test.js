@@ -31,3 +31,14 @@ test("solo word game releases player after five rounds",()=>{const s=g.createSta
 
 test("starting a fresh solo word game releases a stale unfinished solo game",()=>{const s=g.createState(),first=g.createSoloWordGame(s,"firstsolo1234","1").game;const second=g.createSoloWordGame(s,"secondsolo12","1");assert.equal(first.status,"abandoned");assert.equal(second.created,true);assert.equal(s.pendingByUser.get("1"),"secondsolo12");});
 test("inviting a player releases stale solo game for initiator",()=>{const s=g.createState(),first=g.createSoloWordGame(s,"firstsolo1234","1").game;const invite=g.createInvite(s,"invite123456","word","1","2");assert.equal(first.status,"abandoned");assert.equal(invite.created,true);});
+
+test("word bank has at least 30 unique riddles",()=>{assert.ok(g.WORD_RIDDLES.length>=30);assert.equal(new Set(g.WORD_RIDDLES.map(x=>x.riddle)).size,g.WORD_RIDDLES.length);});
+test("word players progress independently and reveal only after both finish",()=>{
+ const s=g.createState(),a="1",b="2",token="independent123",game=g.createInvite(s,token,"word",a,b).game;g.resolveInvite(s,token,b,"accept");
+ for(let i=0;i<5;i++){const ra=g.submitWordAnswer(s,token,a,game.rounds[i].answer);assert.equal(ra.ok,true);assert.equal(ra.completed,i===4);if(i===4)assert.equal(game.status,"active");}
+ const view=g.getWordPlayerView(game,a,"B");assert.equal(view.completed,true);assert.equal(view.question,null);assert.equal(view.status,"active");
+ assert.equal(g.submitWordAnswer(s,token,a,0).reason,"completed");
+ for(let i=0;i<5;i++)g.submitWordAnswer(s,token,b,game.rounds[i].answer);
+ assert.equal(game.status,"finished");assert.equal(game.history.length,5);assert.equal(g.getWordPlayerView(game,a,"B").history.length,5);
+});
+test("word duo expiry releases both players",()=>{const s=g.createState(),game=g.createInvite(s,"expiry123456","word","1","2").game;g.resolveInvite(s,game.token,"2","accept");assert.equal(g.submitWordAnswer(s,game.token,"1",0,game.expiresAt+1).reason,"expired");assert.equal(s.pendingByUser.size,0);});

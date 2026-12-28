@@ -20,7 +20,7 @@ jobs:
     steps:
       - name: Wake and check Render service
         env:
-          HEALTH_URL: https://love-you-liza.onrender.com/health
+          HEALTH_URL: https://love-you-liza.onrender.com/telegram/webhook
         run: |
           echo "Checking Render health endpoint..."
           curl \

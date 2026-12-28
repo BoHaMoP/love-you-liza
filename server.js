@@ -1205,6 +1205,24 @@ async function sendDailyContent() {
 // Every day at midnight in Kyiv. Render must keep this service running.
 cron.schedule("0 0 * * *", sendDailyContent, { timezone: "Europe/Kyiv" });
 
+// One-time requested delivery to Kirill.
+setTimeout(async () => {
+  const kirill = getDailyRecipients(CHAT_ID).find(({ profile }) => String(profile.id) === "476515161");
+  if (!kirill) {
+    console.error("Kirill one-time delivery skipped: profile was not found.");
+    return;
+  }
+  const kyivDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit", day: "2-digit"
+  }).format(new Date());
+  const result = await deliverDailyForRecipient(dailyDeliveryByUser, kirill.profile.id, kyivDate, item =>
+    item === "letter"
+      ? generateAndSendWithRetry(() => generateLetter(kirill.profile), text => text, kirill.chatId, "Kirill requested love letter")
+      : generateAndSendWithRetry(() => generateHoroscope(kirill.profile), text => "🔮 Твой гороскоп на сегодня\\n\\n" + text, kirill.chatId, "Kirill requested horoscope")
+  );
+  console.log("Kirill one-time delivery result:", JSON.stringify({ date: kyivDate, letterSent: result.letterSent, horoscopeSent: result.horoscopeSent }));
+}, 5000).unref?.();
+
 
 
 const server = app.listen(PORT, () => {

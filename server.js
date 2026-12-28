@@ -210,7 +210,7 @@ bot.action(/^cg:(accept|decline|cancel):([a-f0-9]{12})$/, async ctx => {
   }
   await sendCoupleGameChoices(result.game);
 });
-bot.action(/^cg:pick:([a-f0-9]{12}):(\\d)$/, async ctx => {
+bot.action(/^cg:pick:([a-f0-9]{12}):(\d)$/, async ctx => {
   const token=ctx.match[1], index=Number(ctx.match[2]), actor=ctx.state.profile;
   const result=coupleGames.choose(coupleGamesState,token,actor.id,index);
   if(!result.ok) return ctx.answerCbQuery("Этот выбор уже недоступен.");

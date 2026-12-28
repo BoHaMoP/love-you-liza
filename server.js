@@ -97,9 +97,9 @@ app.post("/api/miniapp/word/:token/hint", (req,res) => {
   if(!auth.ok)return res.status(401).json({error:"Не удалось подтвердить Telegram."});
   const game=coupleGamesState.games.get(req.params.token);
   if(!game||game.type!=="word"||game.status!=="active"||![game.initiatorId,game.recipientId].includes(String(auth.user.id)))return res.status(404).json({error:"Подсказка недоступна."});
-  game.hints||={};const key=String(auth.user.id)+":"+game.round;
+  game.hints||={};const userId=String(auth.user.id),round=game.solo?game.round:(game.answers?.[userId]?.length||0),key=userId+":"+round;
   if(game.hints[key])return res.status(409).json({error:"Подсказка для этого раунда уже использована."});
-  game.hints[key]=true;return res.json({hint:coupleGames.getWordHint(game)});
+  game.hints[key]=true;const question=game.rounds[round];return res.json({hint:question?.hint||"Подсказка уже недоступна."});
 });
 
 

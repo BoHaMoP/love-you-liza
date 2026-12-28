@@ -71,6 +71,7 @@ test("system prompt has fixed guardrails and chat payload grants no tools", () =
   assert.match(payload.systemInstruction.parts[0].text, /не раскрывай/);
   assert.match(payload.systemInstruction.parts[0].text, /нет инструментов, файловой системы/);
   assert.equal(Object.hasOwn(payload, "tools"), false);
+  assert.equal(Object.hasOwn(payload, "tools"), false);
   assert.equal(Object.hasOwn(payload, "toolConfig"), false);
 });
 
@@ -152,6 +153,7 @@ test("parts mode prompt forbids invented OEM numbers and unverified fitment", ()
   assert.match(buildPartsInstruction(), /нет доступа к живым каталогам/);
   const payload = createChatPayload(getUserProfile(476515161), [], "подбери номер", { partsMode: true });
   assert.match(payload.systemInstruction.parts[0].text, /специалист по идентификации автомобильных запчастей/);
+  assert.deepEqual(payload.tools, [{ googleSearch: {} }]);
   assert.doesNotMatch(payload.systemInstruction.parts[0].text, /Лев|гороскоп|романтичн/iu);
   assert.deepEqual(payload.tools, [{ googleSearch: {} }]);
 });

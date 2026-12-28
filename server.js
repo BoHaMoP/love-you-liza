@@ -120,7 +120,8 @@ bot.catch((err, ctx) => {
 });
 
 bot.telegram.setMyCommands([
-  { command: "menu", description: "Открыть главное меню ❤️" }
+  { command: "menu", description: "Открыть главное меню ❤️" },
+  { command: "parts", description: "Подбор автозапчастей 🔧" }
 ]).catch((err) => {
   console.error("Could not register bot menu commands:", err.message);
 });
@@ -183,9 +184,8 @@ bot.action("main_menu", async ctx => {
         newletter: () => Markup.button.callback("💌 Получить новое письмо", "get_new_letter"),
         prediction: () => Markup.button.callback("🔮 Получить предсказание", "get_prediction"),
         envelope: () => Markup.button.callback("💌 Секретный конверт", "fun:envelope"),
-        game: () => Markup.button.callback("🎲 Игра для двоих", "fun:game"),
+        game: () => Markup.button.callback("🎲 Игры для двоих", "fun:game"),
         weeklySurprise: () => Markup.button.callback("🎁 Еженедельный сюрприз", "weekly_surprise"),
-        parts: () => Markup.button.callback("🔧 Подбор автозапчастей", "parts_mode")
       }[action];
       return [button()];
     }))
@@ -594,9 +594,8 @@ bot.command("menu", async (ctx) => {
         newletter: () => Markup.button.callback("💌 Получить новое письмо", "get_new_letter"),
         prediction: () => Markup.button.callback("🔮 Получить предсказание", "get_prediction"),
         envelope: () => Markup.button.callback("💌 Секретный конверт", "fun:envelope"),
-        game: () => Markup.button.callback("🎲 Игра для двоих", "fun:game"),
+        game: () => Markup.button.callback("🎲 Игры для двоих", "fun:game"),
         weeklySurprise: () => Markup.button.callback("🎁 Еженедельный сюрприз", "weekly_surprise"),
-        parts: () => Markup.button.callback("🔧 Подбор автозапчастей", "parts_mode")
       }[action];
       return [button()];
     }))

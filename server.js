@@ -114,6 +114,24 @@ app.post("/api/miniapp/games/ttt/invite",async(req,res)=>{const userId=miniAppAu
 app.get("/api/miniapp/ttt/:token",(req,res)=>{const userId=miniAppAuth(req,res);if(!userId)return;const g=ticTacToeState.games.get(req.params.token);if(!g||![g.initiatorId,g.recipientId].includes(userId))return res.status(404).json({error:"Игра не найдена."});res.json({token:g.token,status:g.status,mode:g.mode||"duo",board:g.board,symbol:g.symbolByPlayer?.[userId]||"X",yourTurn:g.currentPlayerId===userId,opponentName:g.mode==="solo"?"ШИ":getUserProfile(userId===g.initiatorId?g.recipientId:g.initiatorId).name,winnerId:g.winnerId,finishReason:g.finishReason});});
 app.post("/api/miniapp/ttt/:token/move",(req,res)=>{const userId=miniAppAuth(req,res);if(!userId)return;const g=ticTacToeState.games.get(req.params.token);if(!g||![g.initiatorId,g.recipientId].includes(userId))return res.status(404).json({error:"Игра не найдена."});const result=g.mode==="solo"?makeSoloTicTacToeMove(ticTacToeState,req.params.token,userId,Number(req.body?.index)):makeTicTacToeMove(ticTacToeState,req.params.token,userId,Number(req.body?.index));if(!result.moved)return res.status(409).json({error:"Этот ход сейчас недоступен."});res.json({ok:true,aiMoved:!!result.aiMoved});});
 app.post("/api/miniapp/ttt/:token/resign",(req,res)=>{const userId=miniAppAuth(req,res);if(!userId)return;const result=resignTicTacToe(ticTacToeState,req.params.token,userId);if(!result.resigned)return res.status(409).json({error:"Нельзя завершить эту игру."});res.json({ok:true});});
+\n
+app.post("/api/miniapp/games/:type/invite",async(req,res)=>{
+ const userId=miniAppAuth(req,res);if(!userId)return;const type=req.params.type;if(!["rps","coin","vibe"].includes(type))return res.status(400).json({error:"Неизвестная игра."});
+ const actor=getUserProfile(userId),recipient=getPartnerProfile(actor),token=crypto.randomBytes(6).toString("hex"),created=coupleGames.createInvite(coupleGamesState,token,type,userId,String(recipient.id));if(!created.created)return res.status(409).json({error:"У вас уже есть незавершённая игра ❤️"});
+ try{await bot.telegram.sendMessage(recipient.id,actor.name+" приглашает тебя: "+coupleGames.CATALOG[type].title+" ❤️",Markup.inlineKeyboard([[Markup.button.callback("❤️ Принять","cg:accept:"+token),Markup.button.callback("Не сейчас","cg:decline:"+token)]]));return res.json({ok:true,message:"Приглашение отправлено ❤️"});}
+ catch(err){coupleGamesState.games.delete(token);coupleGamesState.pendingByUser.delete(userId);coupleGamesState.pendingByUser.delete(String(recipient.id));return res.status(502).json({error:"Не удалось отправить приглашение."});}
+});
+app.get("/api/miniapp/couple/:token",(req,res)=>{
+ const userId=miniAppAuth(req,res);if(!userId)return;const g=coupleGamesState.games.get(req.params.token);if(!g||!["rps","coin","vibe"].includes(g.type)||![g.initiatorId,g.recipientId].includes(userId))return res.status(404).json({error:"Игра не найдена."});
+ if(g.status!=="active"&&g.status!=="finished")return res.status(410).json({error:"Эта игра уже завершена."});
+ if(g.status==="finished"&&!g.finalOutcome)g.finalOutcome=coupleGames.outcome(g);
+ const catalog=coupleGames.CATALOG[g.type];return res.json({status:g.status,type:g.type,title:catalog.title,prompt:g.question?.question||catalog.prompt,options:g.options,myChoice:g.choices[userId]===undefined?null:g.choices[userId],partnerChosen:g.choices[userId===g.initiatorId?g.recipientId:g.initiatorId]!==undefined,result:g.finalOutcome||null});
+});
+app.post("/api/miniapp/couple/:token/choose",(req,res)=>{
+ const userId=miniAppAuth(req,res);if(!userId)return;const result=coupleGames.choose(coupleGamesState,req.params.token,userId,Number(req.body?.choice));if(!result.ok)return res.status(409).json({error:"Этот выбор уже недоступен."});
+ if(result.finished)result.game.finalOutcome=coupleGames.outcome(result.game);
+ return res.json({ok:true,finished:result.finished});
+});
 \nconst bot = new Telegraf(BOT_TOKEN);
 
 bot.use(async (ctx, next) => {
@@ -213,7 +231,7 @@ bot.action("main_menu", async ctx => {
         newletter: () => Markup.button.callback("💌 Получить новое письмо", "get_new_letter"),
         prediction: () => Markup.button.callback("🔮 Получить предсказание", "get_prediction"),
         envelope: () => Markup.button.callback("💌 Секретный конверт", "fun:envelope"),
-        game: () => Markup.button.callback("🎲 Игры для двоих", "fun:game"),
+        game: () => Markup.button.webApp("🎲 Игры для двоих", miniAppBase() + "/games/"),
         weeklySurprise: () => Markup.button.callback("🎁 Еженедельный сюрприз", "weekly_surprise"),
       }[action];
       return [button()];
@@ -266,7 +284,7 @@ bot.action(/^cg:(accept|decline|cancel):([a-f0-9]{12})$/, async ctx => {
     await sendWeeklyNotice(result.game.initiatorId, actor.name + " пока не хочет играть. Можно попробовать позже ❤️");
     return;
   }
-  await sendCoupleGameChoices(result.game);
+  if(result.game.type==="word"){await sendCoupleGameChoices(result.game);return;}\n  const launchUrl=miniAppBase()+"/games/?token="+encodeURIComponent(token);\n  const launchKeyboard=Markup.inlineKeyboard([[Markup.button.webApp("🎮 Открыть игру ❤️",launchUrl)]]);\n  await bot.telegram.sendMessage(result.game.initiatorId,"Игра готова! Открой Mini App ❤️",launchKeyboard);\n  await bot.telegram.sendMessage(result.game.recipientId,"Игра готова! Открой Mini App ❤️",launchKeyboard);
 });
 bot.action(/^cg:pick:([a-f0-9]{12}):(\d)$/, async ctx => {
   const token=ctx.match[1], index=Number(ctx.match[2]), actor=ctx.state.profile;

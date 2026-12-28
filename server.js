@@ -164,7 +164,36 @@ bot.action("fun:envelope", async ctx => {
 });
 
 bot.action("fun:game", async ctx => {
-  await ctx.answerCbQuery("Готовлю игру для двоих… 🎮");
+  await ctx.answerCbQuery();
+  await ctx.editMessageText(
+    "🎮 Игра для двоих\\n\\nВыбери игру, в которую хотите сыграть вместе:",
+    Markup.inlineKeyboard([
+      [Markup.button.callback("⭕ Крестики-нолики", "ttt:new")],
+      [Markup.button.callback("⬅️ Назад в меню", "main_menu")]
+    ])
+  ).catch(err => console.error("Could not open games submenu:", err.message));
+});
+
+bot.action("main_menu", async ctx => {
+  await ctx.answerCbQuery();
+  await ctx.editMessageText(
+    "Выбери, что хочешь ❤️",
+    Markup.inlineKeyboard(MAIN_MENU_ACTIONS.map(action => {
+      const button = {
+        newletter: () => Markup.button.callback("💌 Получить новое письмо", "get_new_letter"),
+        prediction: () => Markup.button.callback("🔮 Получить предсказание", "get_prediction"),
+        envelope: () => Markup.button.callback("💌 Секретный конверт", "fun:envelope"),
+        game: () => Markup.button.callback("🎲 Игра для двоих", "fun:game"),
+        weeklySurprise: () => Markup.button.callback("🎁 Еженедельный сюрприз", "weekly_surprise"),
+        parts: () => Markup.button.callback("🔧 Подбор автозапчастей", "parts_mode")
+      }[action];
+      return [button()];
+    }))
+  ).catch(err => console.error("Could not return to main menu:", err.message));
+});
+
+bot.action("ttt:new", async ctx => {
+  await ctx.answerCbQuery("Отправляю приглашение… 🎮");
   await createTicTacToeInvitation(ctx);
 });
 
@@ -233,10 +262,15 @@ async function createTicTacToeInvitation(ctx) {
       ]])
     );
     result.game.inviteMessageId = invite.message_id;
-    await ctx.reply(
-      `Приглашение отправлено ${recipient.name}! Если передумаешь, можешь отменить его здесь. ❤️`,
-      Markup.inlineKeyboard([[Markup.button.callback("Отменить приглашение", `ttt:cancel:${token}`)]])
-    );
+    const confirmation = `Приглашение отправлено ${recipient.name}! Если передумаешь, можешь отменить его здесь. ❤️`;
+    const cancelKeyboard = Markup.inlineKeyboard([[Markup.button.callback("Отменить приглашение", `ttt:cancel:${token}`)]]);
+    if (ctx.callbackQuery?.message) {
+      await ctx.editMessageText(confirmation, cancelKeyboard).catch(async () => {
+        await ctx.reply(confirmation, cancelKeyboard);
+      });
+    } else {
+      await ctx.reply(confirmation, cancelKeyboard);
+    }
     const timer = setTimeout(async () => {
       const game = ticTacToeState.games.get(token);
       if (!game || game.status !== "pending") return;

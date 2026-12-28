@@ -1,0 +1,71 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  createTicTacToeState,
+  createTicTacToeInvite,
+  acceptTicTacToeInvite,
+  declineTicTacToeInvite,
+  makeTicTacToeMove,
+  getTicTacToeWinner,
+  renderTicTacToeBoard
+} = require("../lib/tic-tac-toe");
+
+const KIRILL = "476515161";
+const LIZA = "2018997626";
+
+function startGame() {
+  const state = createTicTacToeState();
+  const created = createTicTacToeInvite(state, "aaaaaaaaaaaa", KIRILL, LIZA);
+  assert.equal(created.created, true);
+  return { state, game: acceptTicTacToeInvite(state, "aaaaaaaaaaaa", LIZA).game };
+}
+
+test("only one active or pending game can involve either player", () => {
+  const state = createTicTacToeState();
+  assert.equal(createTicTacToeInvite(state, "aaaaaaaaaaaa", KIRILL, LIZA).created, true);
+  assert.deepEqual(createTicTacToeInvite(state, "bbbbbbbbbbbb", LIZA, KIRILL), { created: false, reason: "busy" });
+});
+
+test("only invited recipient can accept or decline", () => {
+  const state = createTicTacToeState();
+  createTicTacToeInvite(state, "aaaaaaaaaaaa", KIRILL, LIZA);
+  assert.equal(acceptTicTacToeInvite(state, "aaaaaaaaaaaa", KIRILL).reason, "not_recipient");
+  assert.equal(declineTicTacToeInvite(state, "aaaaaaaaaaaa", KIRILL).reason, "not_recipient");
+  assert.equal(acceptTicTacToeInvite(state, "aaaaaaaaaaaa", LIZA).accepted, true);
+});
+
+test("players alternate turns and cannot move twice or overwrite a cell", () => {
+  const { state, game } = startGame();
+  assert.equal(game.currentPlayerId, KIRILL);
+  assert.equal(makeTicTacToeMove(state, game.token, LIZA, 0).reason, "not_turn");
+  assert.equal(makeTicTacToeMove(state, game.token, KIRILL, 0).moved, true);
+  assert.equal(makeTicTacToeMove(state, game.token, KIRILL, 1).reason, "not_turn");
+  assert.equal(makeTicTacToeMove(state, game.token, LIZA, 0).reason, "invalid_cell");
+  assert.equal(makeTicTacToeMove(state, game.token, LIZA, 4).moved, true);
+  assert.deepEqual(game.board.slice(0, 5), ["X", null, null, null, "O"]);
+});
+
+test("detects winner, ends game and releases both players", () => {
+  const { state, game } = startGame();
+  for (const [player, cell] of [[KIRILL, 0], [LIZA, 3], [KIRILL, 1], [LIZA, 4], [KIRILL, 2]]) {
+    assert.equal(makeTicTacToeMove(state, game.token, player, cell).moved, true);
+  }
+  assert.equal(game.status, "finished");
+  assert.equal(game.winnerId, KIRILL);
+  assert.equal(state.pendingByUser.has(KIRILL), false);
+  assert.equal(state.pendingByUser.has(LIZA), false);
+  assert.equal(makeTicTacToeMove(state, game.token, LIZA, 8).reason, "inactive");
+  assert.equal(getTicTacToeWinner(game.board), "X");
+});
+
+test("detects draw and renders player-specific boards", () => {
+  const { state, game } = startGame();
+  for (const [player, cell] of [[KIRILL,0],[LIZA,1],[KIRILL,2],[LIZA,4],[KIRILL,3],[LIZA,5],[KIRILL,7],[LIZA,6],[KIRILL,8]]) {
+    assert.equal(makeTicTacToeMove(state, game.token, player, cell).moved, true);
+  }
+  assert.equal(game.status, "draw");
+  assert.match(renderTicTacToeBoard(game, KIRILL), /Ничья/);
+  assert.match(renderTicTacToeBoard(game, LIZA), /Ничья/);
+});

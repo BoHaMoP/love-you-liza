@@ -458,25 +458,54 @@ async function generateGeminiText(prompt, maxOutputTokens, label) {
   }, label);
 }
 
-async function requestGemini(payload, label, timeoutMs = 20_000) {
+async function requestGemini(payload, label, timeoutMs = 40_000) {
   if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
-  const response = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + encodeURIComponent(GEMINI_API_KEY),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(timeoutMs)
+
+  const retryDelays = [2000, 5000, 10000];
+  const retryableStatuses = new Set([429, 500, 502, 503, 504]);
+
+  for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+    try {
+      const response = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + encodeURIComponent(GEMINI_API_KEY),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(timeoutMs)
+        }
+      );
+
+      if (!response.ok) {
+        const details = await response.text();
+        const error = new Error(`${label} API error ${response.status}: ${details.slice(0, 300)}`);
+        error.status = response.status;
+        throw error;
+      }
+
+      const data = await response.json();
+      const text = data.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("").trim();
+      if (!text) throw new Error(`${label} returned empty content`);
+      return text;
+    } catch (err) {
+      const isTimeout = err.name === "TimeoutError" || err.name === "AbortError";
+      const isNetworkError = err instanceof TypeError;
+      const shouldRetry = retryableStatuses.has(err.status) || isTimeout || isNetworkError;
+
+      if (!shouldRetry || attempt === retryDelays.length) {
+        throw err;
+      }
+
+      const delay = retryDelays[attempt];
+      console.warn(
+        `${label} temporary failure (attempt ${attempt + 1}/${retryDelays.length + 1}); retrying in ${delay / 1000}s:`,
+        err.message
+      );
+      await new Promise(resolve => setTimeout(resolve, delay));
     }
-  );
-  if (!response.ok) {
-    const details = await response.text();
-    throw new Error(`${label} API error ${response.status}: ${details.slice(0, 300)}`);
   }
-  const data = await response.json();
-  const text = data.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("").trim();
-  if (!text) throw new Error(`${label} returned empty content`);
-  return text;
+
+  throw new Error(`${label} failed after all retry attempts`);
 }
 
 async function generateChatReply(profile, history, userText) {

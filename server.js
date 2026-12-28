@@ -80,21 +80,30 @@ bot.use(async (ctx, next) => {
   }
 
   ctx.state.profile = profile;
+  if (ctx.message) console.info(`Telegram update accepted: ${ctx.message.photo ? "photo" : ctx.message.document ? "document" : ctx.message.voice ? "voice" : ctx.message.text ? "text" : "other"} for ${profile.name}`);
   return next();
 });
 
 app.post(WEBHOOK_PATH, async (req, res) => {
+  const update = req.body || {};
+  const updateType = update.message?.photo ? "photo" : update.message?.document ? "document" : update.message?.voice ? "voice" : update.message?.text ? "text" : Object.keys(update).join(",") || "empty";
+  console.info(`Telegram webhook received: ${updateType}; update_id=${update.update_id ?? "unknown"}`);
   if (req.get("X-Telegram-Bot-Api-Secret-Token") !== WEBHOOK_SECRET) {
+    console.error("Telegram webhook rejected: secret token mismatch");
     return res.sendStatus(403);
   }
 
   try {
-    await bot.handleUpdate(req.body);
+    await bot.handleUpdate(update);
     return res.sendStatus(200);
   } catch (err) {
     console.error("Telegram webhook update failed:", err);
     return res.sendStatus(500);
   }
+});
+
+bot.catch((err, ctx) => {
+  console.error(`Unhandled Telegram handler error (update ${ctx.update?.update_id ?? "unknown"}):`, err);
 });
 
 bot.telegram.setMyCommands([

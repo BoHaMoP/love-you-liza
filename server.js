@@ -148,7 +148,8 @@ app.post("/api/miniapp/couple/:token/choose",(req,res)=>{
  if(result.finished)result.game.finalOutcome=coupleGames.outcome(result.game);
  return res.json({ok:true,finished:result.finished});
 });
-\nconst bot = new Telegraf(BOT_TOKEN);
+
+const bot = new Telegraf(BOT_TOKEN);
 
 bot.use(async (ctx, next) => {
   const profile = getUserProfile(ctx.from?.id);

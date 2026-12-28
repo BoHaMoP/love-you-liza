@@ -1205,23 +1205,7 @@ async function sendDailyContent() {
 // Every day at midnight in Kyiv. Render must keep this service running.
 cron.schedule("0 0 * * *", sendDailyContent, { timezone: "Europe/Kyiv" });
 
-// One-time catch-up for Liza: the service restarted after Kyiv midnight.
-setTimeout(async () => {
-  const liza = getDailyRecipients(CHAT_ID).find(({ profile }) => String(profile.id) === "2018997626");
-  if (!liza) {
-    console.error("Daily catch-up skipped: Liza profile was not found.");
-    return;
-  }
-  const kyivDate = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit", day: "2-digit"
-  }).format(new Date());
-  const result = await deliverDailyForRecipient(dailyDeliveryByUser, liza.profile.id, kyivDate, item =>
-    item === "letter"
-      ? generateAndSendWithRetry(() => generateLetter(liza.profile), text => text, liza.chatId, "Liza manual daily catch-up letter")
-      : generateAndSendWithRetry(() => generateHoroscope(liza.profile), text => "🔮 Гороскоп для Лизы на сегодня\\n\\n" + text, liza.chatId, "Liza manual daily catch-up horoscope")
-  );
-  console.log("Liza daily catch-up result:", JSON.stringify({ date: kyivDate, letterSent: result.letterSent, horoscopeSent: result.horoscopeSent }));
-}, 5000).unref?.();
+
 
 const server = app.listen(PORT, () => {
   console.log(`Server listening on ${PORT}`);

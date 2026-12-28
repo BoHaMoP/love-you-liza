@@ -115,44 +115,6 @@ bot.telegram.setMyCommands([
   console.error("Could not register bot menu commands:", err.message);
 });
 
-bot.command("menu", async (ctx) => {
-  await ctx.reply(
-    "Выбери, что хочешь ❤️",
-    Markup.inlineKeyboard(MAIN_MENU_ACTIONS.map(action => {
-      const button = {
-        newletter: () => Markup.button.callback("💌 Получить новое письмо", "get_new_letter"),
-        prediction: () => Markup.button.callback("🔮 Получить предсказание", "get_prediction"),
-        envelope: () => Markup.button.callback("💌 Секретный конверт", "fun:envelope"),
-        game: () => Markup.button.callback("🎲 Игра для двоих", "fun:game"),
-        weeklySurprise: () => Markup.button.callback("🎁 Еженедельный сюрприз", "weekly_surprise"),
-        parts: () => Markup.button.callback("🔧 Подбор автозапчастей", "parts_mode")
-      }[action];
-      return [button()];
-    }))
-  );
-});
-
-bot.start(async (ctx) => {
-  const profile = ctx.state.profile;
-  const greeting = profile.id === "2018997626"
-    ? "Елизавета, Кирилл старался для тебя! 🥹❤️\n\n💌 Для тебя есть кое-что особенное.\nНажми кнопку ниже, чтобы открыть секретное послание."
-    : "Кирилл, Лиза приготовила для тебя кое-что особенное ❤️\n\nНажми кнопку ниже, чтобы открыть ваше послание.";
-  await ctx.reply(
-    greeting,
-    Markup.inlineKeyboard(MAIN_MENU_ACTIONS.map(action => {
-      const button = {
-        newletter: () => Markup.button.callback("💌 Получить новое письмо", "get_new_letter"),
-        prediction: () => Markup.button.callback("🔮 Получить предсказание", "get_prediction"),
-        envelope: () => Markup.button.callback("💌 Секретный конверт", "fun:envelope"),
-        game: () => Markup.button.callback("🎲 Игра для двоих", "fun:game"),
-        weeklySurprise: () => Markup.button.callback("🎁 Еженедельный сюрприз", "weekly_surprise"),
-        parts: () => Markup.button.callback("🔧 Подбор автозапчастей", "parts_mode")
-      }[action];
-      return [button()];
-    }))
-  );
-});
-
 bot.command("parts", async ctx => {
   partsModeByUser.add(ctx.state.profile.id);
   await ctx.reply("🔧 Режим подбора автозапчастей включён. Отправь фото маркировки или напиши номер детали и данные автомобиля. Я отделю прочитанный номер от предположений и не буду выдавать непроверенную совместимость за факт. Для выхода напиши /chat.");
@@ -359,6 +321,44 @@ async function resolveWeeklySurpriseAction(ctx, decision, token, initiatorId) {
   await sendWeeklyNotice(initiator.id, messages.initiator);
   await sendWeeklyNotice(actor.id, messages.recipient);
 }
+
+bot.command("menu", async (ctx) => {
+  await ctx.reply(
+    "Выбери, что хочешь ❤️",
+    Markup.inlineKeyboard(MAIN_MENU_ACTIONS.map(action => {
+      const button = {
+        newletter: () => Markup.button.callback("💌 Получить новое письмо", "get_new_letter"),
+        prediction: () => Markup.button.callback("🔮 Получить предсказание", "get_prediction"),
+        envelope: () => Markup.button.callback("💌 Секретный конверт", "fun:envelope"),
+        game: () => Markup.button.callback("🎲 Игра для двоих", "fun:game"),
+        weeklySurprise: () => Markup.button.callback("🎁 Еженедельный сюрприз", "weekly_surprise"),
+        parts: () => Markup.button.callback("🔧 Подбор автозапчастей", "parts_mode")
+      }[action];
+      return [button()];
+    }))
+  );
+});
+
+bot.start(async (ctx) => {
+  const profile = ctx.state.profile;
+  const greeting = profile.id === "2018997626"
+    ? "Елизавета, Кирилл старался для тебя! 🥹❤️\n\n💌 Для тебя есть кое-что особенное.\nНажми кнопку ниже, чтобы открыть секретное послание."
+    : "Кирилл, Лиза приготовила для тебя кое-что особенное ❤️\n\nНажми кнопку ниже, чтобы открыть ваше послание.";
+  await ctx.reply(
+    greeting,
+    Markup.inlineKeyboard(MAIN_MENU_ACTIONS.map(action => {
+      const button = {
+        newletter: () => Markup.button.callback("💌 Получить новое письмо", "get_new_letter"),
+        prediction: () => Markup.button.callback("🔮 Получить предсказание", "get_prediction"),
+        envelope: () => Markup.button.callback("💌 Секретный конверт", "fun:envelope"),
+        game: () => Markup.button.callback("🎲 Игра для двоих", "fun:game"),
+        weeklySurprise: () => Markup.button.callback("🎁 Еженедельный сюрприз", "weekly_surprise"),
+        parts: () => Markup.button.callback("🔧 Подбор автозапчастей", "parts_mode")
+      }[action];
+      return [button()];
+    }))
+  );
+});
 
 bot.on("text", async ctx => {
   const userText = ctx.message.text;

@@ -71,7 +71,6 @@ test("system prompt has fixed guardrails and chat payload grants no tools", () =
   assert.match(payload.systemInstruction.parts[0].text, /не раскрывай/);
   assert.match(payload.systemInstruction.parts[0].text, /нет инструментов, файловой системы/);
   assert.equal(Object.hasOwn(payload, "tools"), false);
-  assert.equal(Object.hasOwn(payload, "tools"), false);
   assert.equal(Object.hasOwn(payload, "toolConfig"), false);
 });
 

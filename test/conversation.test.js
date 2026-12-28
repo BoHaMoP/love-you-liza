@@ -129,3 +129,16 @@ test("image chat payload sends screenshot bytes and user intent to Gemini", () =
   assert.equal(IMAGE_MAX_BYTES, 8 * 1024 * 1024);
   assert.throws(() => createImageChatPayload(profile, [], "вопрос", "abc", "image/gif"), /supported image/);
 });
+
+
+test("latest screenshot remains available for follow-up turns without retaining older images", () => {
+  const histories = new Map();
+  appendImageExchange(histories, "476515161", "Что на скриншоте?", "На нём окно настроек.", "aW1hZ2Ux", "image/png");
+  let contents = buildChatContents(histories.get("476515161"), "А что нажать?");
+  assert.deepEqual(contents[0].parts[0].inlineData, { mimeType: "image/png", data: "aW1hZ2Ux" });
+  assert.equal(contents.at(-1).parts[0].text, "А что нажать?");
+  appendImageExchange(histories, "476515161", "Вот другой скрин.", "Вижу другое окно.", "aW1hZ2Uy", "image/jpeg");
+  const imageEntries = histories.get("476515161").filter(item => item.isImageExchange);
+  assert.equal(imageEntries.length, 1);
+  assert.equal(imageEntries[0].parts[0].inlineData.data, "aW1hZ2Uy");
+});

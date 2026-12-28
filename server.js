@@ -44,7 +44,10 @@ const {
   createTicTacToeInvite,
   acceptTicTacToeInvite,
   declineTicTacToeInvite,
+  cancelTicTacToeInvite,
   makeTicTacToeMove,
+  timeoutTicTacToeTurn,
+  resignTicTacToe,
   renderTicTacToeBoard
 } = require("./lib/tic-tac-toe");
 
@@ -152,6 +155,7 @@ const chatRateLimits = new Map();
 const recentInteractiveByType = new Map();
 const weeklySurpriseState = createWeeklySurpriseState();
 const ticTacToeState = createTicTacToeState();
+const ticTacToeTimers = new Map();
 const weeklySurpriseTimers = new Map();
 let weeklyProposalGenerationInFlight = false;
 bot.action("fun:envelope", async ctx => {
@@ -164,11 +168,15 @@ bot.action("fun:game", async ctx => {
   await createTicTacToeInvitation(ctx);
 });
 
-bot.action(/^ttt:(accept|decline):([a-f0-9]{12})$/, async ctx => {
+bot.action(/^ttt:(accept|decline|cancel):([a-f0-9]{12})$/, async ctx => {
   await handleTicTacToeInvite(ctx, ctx.match[1], ctx.match[2]);
 });
 
 bot.action("ttt:noop", async ctx => ctx.answerCbQuery("Эта клетка уже занята."));
+
+bot.action(/^ttt:resign:([a-f0-9]{12})$/, async ctx => {
+  await handleTicTacToeResign(ctx, ctx.match[1]);
+});
 
 bot.action(/^ttt:move:([a-f0-9]{12}):([0-8])$/, async ctx => {
   await handleTicTacToeMove(ctx, ctx.match[1], Number(ctx.match[2]));
@@ -183,6 +191,29 @@ bot.action(/^weekly:(accept|decline):([a-f0-9]{12}):(\d{7,12})$/, async ctx => {
   await resolveWeeklySurpriseAction(ctx, ctx.match[1], ctx.match[2], ctx.match[3]);
 });
 
+function clearTicTacToeTimers(token) {
+  const timers = ticTacToeTimers.get(token);
+  if (timers) {
+    if (timers.invite) clearTimeout(timers.invite);
+    if (timers.turn) clearTimeout(timers.turn);
+  }
+  ticTacToeTimers.delete(token);
+}
+
+function setTicTacToeTimer(token, type, timer) {
+  const timers = ticTacToeTimers.get(token) || {};
+  if (timers[type]) clearTimeout(timers[type]);
+  timers[type] = timer;
+  ticTacToeTimers.set(token, timers);
+}
+
+async function finishTicTacToeAndNotify(game, message) {
+  clearTicTacToeTimers(game.token);
+  await sendTicTacToeBoards(game);
+  await sendWeeklyNotice(game.initiatorId, message);
+  await sendWeeklyNotice(game.recipientId, message);
+}
+
 async function createTicTacToeInvitation(ctx) {
   const initiator = ctx.state.profile;
   const recipient = getPartnerProfile(initiator);
@@ -193,16 +224,33 @@ async function createTicTacToeInvitation(ctx) {
     return;
   }
   try {
-    await bot.telegram.sendMessage(
+    const invite = await bot.telegram.sendMessage(
       recipient.id,
-      `🎮 ${initiator.name} приглашает тебя сыграть в крестики-нолики!\n\nКому достанутся ❌ и ⭕ и кто будет ходить первым — решится случайно после твоего принятия. Кто победит? ❤️`,
+      `🎮 ${initiator.name} приглашает тебя сыграть в крестики-нолики!\n\nНа ответ есть 1 минута. Кому достанутся ❌ и ⭕ и кто будет ходить первым — решится случайно после принятия. ❤️`,
       Markup.inlineKeyboard([[
         Markup.button.callback("❤️ Играть", `ttt:accept:${token}`),
         Markup.button.callback("❌ Не сейчас", `ttt:decline:${token}`)
       ]])
     );
-    await ctx.reply(`Приглашение отправлено ${recipient.name}! Как только он(а) примет — начнём игру ❤️`);
+    result.game.inviteMessageId = invite.message_id;
+    await ctx.reply(
+      `Приглашение отправлено ${recipient.name}! Если передумаешь, можешь отменить его здесь. ❤️`,
+      Markup.inlineKeyboard([[Markup.button.callback("Отменить приглашение", `ttt:cancel:${token}`)]])
+    );
+    const timer = setTimeout(async () => {
+      const game = ticTacToeState.games.get(token);
+      if (!game || game.status !== "pending") return;
+      game.status = "expired";
+      ticTacToeState.pendingByUser.delete(game.initiatorId);
+      ticTacToeState.pendingByUser.delete(game.recipientId);
+      clearTicTacToeTimers(token);
+      await bot.telegram.editMessageReplyMarkup(recipient.id, invite.message_id, undefined, { inline_keyboard: [] }).catch(() => {});
+      await sendWeeklyNotice(initiator.id, "К сожалению, ваша вторая половинка сейчас очень сильно занята и не может сыграть с вами");
+    }, 60_000);
+    timer.unref?.();
+    setTicTacToeTimer(token, "invite", timer);
   } catch (err) {
+    clearTicTacToeTimers(token);
     ticTacToeState.games.delete(token);
     ticTacToeState.pendingByUser.delete(initiator.id);
     ticTacToeState.pendingByUser.delete(recipient.id);
@@ -212,30 +260,27 @@ async function createTicTacToeInvitation(ctx) {
 }
 
 function ticTacToeKeyboard(game, viewerId) {
-  if (game.status !== "active" || game.currentPlayerId !== viewerId) return Markup.inlineKeyboard([]);
-  return Markup.inlineKeyboard([
-    [0, 1, 2].map(index => game.board[index] === null
-      ? Markup.button.callback(String(index + 1), `ttt:move:${game.token}:${index}`)
-      : Markup.button.callback(game.board[index] === "X" ? "❌" : "⭕", "ttt:noop")),
-    [3, 4, 5].map(index => game.board[index] === null
-      ? Markup.button.callback(String(index + 1), `ttt:move:${game.token}:${index}`)
-      : Markup.button.callback(game.board[index] === "X" ? "❌" : "⭕", "ttt:noop")),
-    [6, 7, 8].map(index => game.board[index] === null
-      ? Markup.button.callback(String(index + 1), `ttt:move:${game.token}:${index}`)
-      : Markup.button.callback(game.board[index] === "X" ? "❌" : "⭕", "ttt:noop"))
-  ]);
+  const rows = [];
+  for (let row = 0; row < 3; row++) {
+    rows.push([0,1,2].map(offset => {
+      const index = row * 3 + offset;
+      if (game.board[index] !== null) return Markup.button.callback(game.board[index] === "X" ? "❌" : "⭕", "ttt:noop");
+      if (game.currentPlayerId !== viewerId) return Markup.button.callback("·", "ttt:noop");
+      return Markup.button.callback(String(index + 1), `ttt:move:${game.token}:${index}`);
+    }));
+  }
+  rows.push([Markup.button.callback("🏳️ Сдаться", `ttt:resign:${game.token}`)]);
+  return Markup.inlineKeyboard(rows);
 }
 
 async function sendTicTacToeBoards(game) {
   const players = [game.initiatorId, game.recipientId];
   for (const playerId of players) {
     const text = renderTicTacToeBoard(game, playerId);
-    const keyboard = game.status === "active" && game.currentPlayerId === playerId
-      ? ticTacToeKeyboard(game, playerId)
-      : Markup.inlineKeyboard([]);
+    const keyboard = game.status === "active" ? ticTacToeKeyboard(game, playerId) : Markup.inlineKeyboard([]);
     const messageId = game.messages[playerId];
     if (messageId) {
-      await bot.telegram.editMessageText(playerId, messageId, undefined, text, keyboard).catch(async err => {
+      await bot.telegram.editMessageText(playerId, messageId, undefined, text, keyboard).catch(err => {
         console.error("Could not update tic-tac-toe board:", err.message);
       });
     } else {
@@ -245,8 +290,42 @@ async function sendTicTacToeBoards(game) {
   }
 }
 
+function scheduleTicTacToeTurnTimeout(game) {
+  const expectedPlayerId = game.currentPlayerId;
+  const timer = setTimeout(async () => {
+    const result = timeoutTicTacToeTurn(ticTacToeState, game.token, expectedPlayerId);
+    if (!result.finished) return;
+    const loser = getUserProfile(expectedPlayerId);
+    const winner = getUserProfile(result.game.winnerId);
+    await finishTicTacToeAndNotify(result.game, `⌛ ${loser.name} не сделал(а) ход за 30 секунд. ${winner.name} победил(а)!`);
+  }, 30_000);
+  timer.unref?.();
+  setTicTacToeTimer(game.token, "turn", timer);
+}
+
 async function handleTicTacToeInvite(ctx, action, token) {
   const actor = ctx.state.profile;
+  if (action === "cancel") {
+    const result = cancelTicTacToeInvite(ticTacToeState, token, actor.id);
+    if (result.reason === "not_initiator") {
+      await ctx.answerCbQuery("Отменить приглашение может только тот, кто его отправил.", { show_alert: true });
+      return;
+    }
+    if (!result.cancelled) {
+      await ctx.answerCbQuery("Приглашение уже недействительно.");
+      await ctx.editMessageReplyMarkup({ inline_keyboard: [] }).catch(() => {});
+      return;
+    }
+    clearTicTacToeTimers(token);
+    await ctx.answerCbQuery("Приглашение отменено.");
+    await ctx.editMessageReplyMarkup({ inline_keyboard: [] }).catch(() => {});
+    const game = result.game;
+    const recipient = game.recipientId;
+    const recipientMessageId = game.inviteMessageId;
+    if (recipientMessageId) await bot.telegram.editMessageReplyMarkup(recipient, recipientMessageId, undefined, { inline_keyboard: [] }).catch(() => {});
+    await sendWeeklyNotice(recipient, `${actor.name} отменил(а) приглашение. В другой раз сыграете ❤️`);
+    return;
+  }
   const result = action === "accept"
     ? acceptTicTacToeInvite(ticTacToeState, token, actor.id)
     : declineTicTacToeInvite(ticTacToeState, token, actor.id);
@@ -259,6 +338,7 @@ async function handleTicTacToeInvite(ctx, action, token) {
     await ctx.editMessageReplyMarkup({ inline_keyboard: [] }).catch(() => {});
     return;
   }
+  clearTicTacToeTimers(token);
   const game = result.game;
   await ctx.answerCbQuery(action === "accept" ? "Игра начинается! 🎮" : "Приглашение отклонено");
   await ctx.editMessageReplyMarkup({ inline_keyboard: [] }).catch(() => {});
@@ -267,6 +347,7 @@ async function handleTicTacToeInvite(ctx, action, token) {
     return;
   }
   await sendTicTacToeBoards(game);
+  scheduleTicTacToeTurnTimeout(game);
 }
 
 async function handleTicTacToeMove(ctx, token, index) {
@@ -281,14 +362,29 @@ async function handleTicTacToeMove(ctx, token, index) {
     return;
   }
   await ctx.answerCbQuery("Ход принят!");
-  await sendTicTacToeBoards(result.game);
-  if (result.game.status === "finished" || result.game.status === "draw") {
-    const summary = result.game.status === "draw"
+  const game = result.game;
+  if (game.status === "active") {
+    const timers = ticTacToeTimers.get(token);
+    if (timers?.turn) clearTimeout(timers.turn);
+    scheduleTicTacToeTurnTimeout(game);
+    await sendTicTacToeBoards(game);
+  } else {
+    await finishTicTacToeAndNotify(game, game.status === "draw"
       ? "🤝 Партия завершилась вничью!"
-      : `🏆 Победитель: ${getUserProfile(result.game.winnerId).name}!`;
-    await sendWeeklyNotice(result.game.initiatorId, summary);
-    await sendWeeklyNotice(result.game.recipientId, summary);
+      : `🏆 ${getUserProfile(game.winnerId).name} победил(а)!`);
   }
+}
+
+async function handleTicTacToeResign(ctx, token) {
+  const actor = ctx.state.profile;
+  const result = resignTicTacToe(ticTacToeState, token, actor.id);
+  if (!result.resigned) {
+    await ctx.answerCbQuery("Игра уже завершена.");
+    return;
+  }
+  await ctx.answerCbQuery("Ты сдался(ась). Победа сопернику.");
+  const winner = getUserProfile(result.game.winnerId);
+  await finishTicTacToeAndNotify(result.game, `🏳️ ${actor.name} сдался(ась). ${winner.name} победил(а)!`);
 }
 
 async function sendInteractiveReply(ctx, type, mood) {

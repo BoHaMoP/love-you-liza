@@ -73,7 +73,7 @@ app.use(express.json());
 app.use(express.static("public"));
 app.get("/health", (_req, res) => res.status(200).send("ok"));
 app.get("/api/miniapp/word/:token", (req, res) => {
-  const initData = req.get("Authorization")?.replace(/^tma\\s+/i, "") || "";
+  const initData = req.get("Authorization")?.replace(/^tma\s+/i, "") || "";
   const auth = validateTelegramWebAppInitData(initData, BOT_TOKEN);
   if (!auth.ok) {
     console.warn("Mini App auth rejected", { reason: auth.reason, initDataLength: initData.length });

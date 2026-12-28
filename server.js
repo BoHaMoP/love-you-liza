@@ -785,7 +785,7 @@ bot.command("menu", async (ctx) => {
         newletter: () => Markup.button.callback("💌 Получить новое письмо", "get_new_letter"),
         prediction: () => Markup.button.callback("🔮 Получить предсказание", "get_prediction"),
         envelope: () => Markup.button.callback("💌 Секретный конверт", "fun:envelope"),
-        game: () => Markup.button.callback("🎲 Игры для двоих", "fun:game"),
+        game: () => Markup.button.webApp("🎲 Игры для двоих", miniAppBase() + "/games/"),
         weeklySurprise: () => Markup.button.callback("🎁 Еженедельный сюрприз", "weekly_surprise"),
       }[action];
       return [button()];

@@ -78,6 +78,7 @@ app.get("/api/miniapp/word/:token",(req,res)=>{
  const auth=validateTelegramWebAppInitData(extractTelegramWebAppInitData(req.get("Authorization")),BOT_TOKEN);if(!auth.ok)return res.status(401).json({error:"Не удалось подтвердить Telegram."});
  const game=coupleGamesState.games.get(req.params.token),userId=String(auth.user.id);if(!game||game.type!=="word"||![game.initiatorId,game.recipientId].includes(userId))return res.status(404).json({error:"Игра не найдена или это не твоя игра."});
  if(game.status==="pending")return res.status(409).json({error:"Второй игрок ещё не принял приглашение."});
+ if(game.type==="word"&&!game.solo&&game.status==="active"&&game.expiresAt&&Date.now()>game.expiresAt){game.status="expired";coupleGamesState.pendingByUser.delete(game.initiatorId);coupleGamesState.pendingByUser.delete(game.recipientId);return res.status(410).json({error:"Срок этой игры истёк. Создайте новую партию ❤️"});}
  if(game.status!=="active"&&game.status!=="finished")return res.status(410).json({error:"Эта игра уже завершена или отменена."});
  if(!game.solo)return res.json(coupleGames.getWordPlayerView(game,userId,getUserProfile(userId===game.initiatorId?game.recipientId:game.initiatorId).name));
  const question=game.status==="active"?game.rounds[game.round]:null,last=game.history.at(-1);

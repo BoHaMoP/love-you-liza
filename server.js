@@ -155,9 +155,7 @@ bot.action("fun:game", async ctx => {
       [Markup.button.callback("⭕ Крестики-нолики", "ttt:new")],
       [Markup.button.callback("✊ Камень, ножницы, бумага", "cg:new:rps")],
       [Markup.button.callback("🪙 Орёл или решка", "cg:new:coin")],
-      [Markup.button.callback("💞 Что выберешь?", "cg:new:choice")],
-      [Markup.button.callback("🧠 Насколько хорошо ты меня знаешь?", "cg:new:know")],
-      [Markup.button.callback("⚡ Любовный блиц", "cg:new:quiz")],
+      [Markup.button.callback("💞 На одной волне?", "cg:new:vibe")],
       [Markup.button.callback("🔎 Угадай слово", "cg:new:word")],
       [Markup.button.callback("⬅️ Назад в меню", "main_menu")]
     ])
@@ -182,7 +180,7 @@ bot.action("main_menu", async ctx => {
 });
 
 
-bot.action(/^cg:new:(rps|coin|choice|know|quiz|word)$/, async ctx => {
+bot.action(/^cg:new:(rps|coin|vibe|word)$/, async ctx => {
   const type = ctx.match[1];
   await ctx.answerCbQuery("Готовлю игру… 🎮");
   await createCoupleGameInvitation(ctx, type);
@@ -214,14 +212,24 @@ bot.action(/^cg:pick:([a-f0-9]{12}):(\d)$/, async ctx => {
   const token=ctx.match[1], index=Number(ctx.match[2]), actor=ctx.state.profile;
   const result=coupleGames.choose(coupleGamesState,token,actor.id,index);
   if(!result.ok) return ctx.answerCbQuery("Этот выбор уже недоступен.");
-  await ctx.answerCbQuery(result.finished ? "Оба выбрали! ❤️" : "Выбор сохранён тайно ❤️");
+  await ctx.answerCbQuery(result.roundFinished ? "Раунд завершён! ❤️" : "Выбор сохранён тайно ❤️");
   await ctx.editMessageReplyMarkup({inline_keyboard:[]}).catch(()=>{});
-  if(result.finished){
-    const game=result.game, catalog=coupleGames.CATALOG[game.type];
-    const first=getUserProfile(game.initiatorId), second=getUserProfile(game.recipientId);
-    const text=`🎮 ${catalog.title}\n\n${catalog.question ? catalog.question+"\n" : ""}${first.name}: ${catalog.options[game.choices[game.initiatorId]]}\n${second.name}: ${catalog.options[game.choices[game.recipientId]]}\n\n${coupleGames.outcome(game)}`;
+  const game=result.game, catalog=coupleGames.CATALOG[game.type];
+  const first=getUserProfile(game.initiatorId), second=getUserProfile(game.recipientId);
+  if(game.type==="word" && result.roundFinished){
+    const roundText=coupleGames.formatWordRound(game,result.roundResult,first.name,second.name);
+    await sendWeeklyNotice(first.id,roundText); await sendWeeklyNotice(second.id,roundText);
+    if(!result.finished) await sendCoupleGameChoices(game);
+  } else if(result.finished){
+    const text=`🎮 ${catalog.title}\n\n${game.question?.question || ""}\n${first.name}: ${game.options[game.choices[game.initiatorId]]}\n${second.name}: ${game.options[game.choices[game.recipientId]]}\n\n${coupleGames.outcome(game)}`;
     await sendWeeklyNotice(first.id,text); await sendWeeklyNotice(second.id,text);
   }
+});
+bot.action(/^cg:hint:([a-f0-9]{12}):(\d)$/, async ctx => {
+  const game=coupleGamesState.games.get(ctx.match[1]);
+  if(!game || game.type!=="word" || game.status!=="active" || Number(ctx.match[2])!==game.round) return ctx.answerCbQuery("Подсказка уже недоступна.");
+  if(ctx.state.profile.id!==game.initiatorId && ctx.state.profile.id!==game.recipientId) return ctx.answerCbQuery("Это не твоя игра.");
+  await ctx.answerCbQuery(coupleGames.getWordHint(game),{show_alert:true});
 });
 
 bot.action("ttt:new", async ctx => {
@@ -278,9 +286,14 @@ async function createCoupleGameInvitation(ctx, type) {
 }
 async function sendCoupleGameChoices(game) {
   const catalog=coupleGames.CATALOG[game.type];
+  const question=game.type==="word" ? game.rounds[game.round] : game.question;
+  const options=game.type==="word" ? question.options : game.options;
   for(const id of [game.initiatorId,game.recipientId]){
-    const buttons=catalog.options.map((option,index)=>[Markup.button.callback(option,`cg:pick:${game.token}:${index}`)]);
-    await bot.telegram.sendMessage(id,`🎮 ${catalog.title}\n\n${catalog.prompt}\n\nВыбери ответ — он останется тайным, пока второй игрок тоже не выберет ❤️`,Markup.inlineKeyboard(buttons));
+    const buttons=options.map((option,index)=>[Markup.button.callback(option,`cg:pick:${game.token}:${index}`)]);
+    if(game.type==="word") buttons.push([Markup.button.callback("💡 Подсказка",`cg:hint:${game.token}:${game.round}`)]);
+    const heading=game.type==="word" ? `Раунд ${game.round+1}/5\n\n` : "";
+    const prompt=game.type==="word" ? question.riddle : (question?.question || catalog.prompt);
+    await bot.telegram.sendMessage(id,`🎮 ${catalog.title}\n\n${heading}${prompt}\n\nВыбери ответ тайно ❤️`,Markup.inlineKeyboard(buttons));
   }
 }
 

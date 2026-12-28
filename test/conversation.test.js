@@ -145,7 +145,6 @@ test("latest screenshot remains available for follow-up turns without retaining 
   assert.equal(imageEntries.length, 1);
   assert.equal(imageEntries[0].parts[0].inlineData.data, "aW1hZ2Uy");
 });
-\n\n
 
 test("parts mode prompt forbids invented OEM numbers and unverified fitment", () => {
   const { buildPartsInstruction } = require("../lib/conversation");

@@ -108,11 +108,13 @@ bot.catch((err, ctx) => {
 });
 
 bot.telegram.setMyCommands([
-  { command: "menu", description: "Открыть главное меню ❤️" },
-  { command: "newletter", description: "Получить новое письмо 💌" },
-  { command: "prediction", description: "Получить гороскоп 🔮" }
+  { command: "menu", description: "Открыть главное меню ❤️" }
 ]).catch((err) => {
   console.error("Could not register bot menu commands:", err.message);
+});
+
+bot.telegram.setChatMenuButton({ menuButton: { type: "commands" } }).catch((err) => {
+  console.error("Could not configure Telegram menu button:", err.message);
 });
 
 bot.command("parts", async ctx => {
@@ -346,17 +348,9 @@ bot.start(async (ctx) => {
     : "Кирилл, Лиза приготовила для тебя кое-что особенное ❤️\n\nНажми кнопку ниже, чтобы открыть ваше послание.";
   await ctx.reply(
     greeting,
-    Markup.inlineKeyboard(MAIN_MENU_ACTIONS.map(action => {
-      const button = {
-        newletter: () => Markup.button.callback("💌 Получить новое письмо", "get_new_letter"),
-        prediction: () => Markup.button.callback("🔮 Получить предсказание", "get_prediction"),
-        envelope: () => Markup.button.callback("💌 Секретный конверт", "fun:envelope"),
-        game: () => Markup.button.callback("🎲 Игра для двоих", "fun:game"),
-        weeklySurprise: () => Markup.button.callback("🎁 Еженедельный сюрприз", "weekly_surprise"),
-        parts: () => Markup.button.callback("🔧 Подбор автозапчастей", "parts_mode")
-      }[action];
-      return [button()];
-    }))
+    Markup.inlineKeyboard([
+      [Markup.button.callback("💌 Секретный конверт", "fun:envelope")]
+    ])
   );
 });
 

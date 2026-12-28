@@ -42,3 +42,6 @@ test("word players progress independently and reveal only after both finish",()=
  assert.equal(game.status,"finished");assert.equal(game.history.length,5);assert.equal(g.getWordPlayerView(game,a,"B").history.length,5);
 });
 test("word duo expiry releases both players",()=>{const s=g.createState(),game=g.createInvite(s,"expiry123456","word","1","2").game;g.resolveInvite(s,game.token,"2","accept");assert.equal(g.submitWordAnswer(s,game.token,"1",0,game.expiresAt+1).reason,"expired");assert.equal(s.pendingByUser.size,0);});
+
+test("word puzzle difficulty is stored and five selected riddles are unique",()=>{const s=g.createState(),game=g.createSoloWordGame(s,"difficulty1234","1","hard").game;assert.equal(game.difficulty,"hard");assert.equal(game.rounds.length,5);assert.equal(new Set(game.rounds.map(x=>x.riddle)).size,5);});
+test("every word riddle has a valid unambiguous answer and illustration",()=>{for(const item of g.WORD_RIDDLES){assert.ok(item.options.length>=3);assert.ok(Number.isInteger(item.answer));assert.ok(item.answer>=0&&item.answer<item.options.length);assert.equal(new Set(item.options).size,item.options.length);assert.ok(item.image);assert.ok(item.explanation);}});

@@ -245,7 +245,7 @@ bot.action("cg:word:solo",async ctx=>{
   const user=ctx.state.profile,token=crypto.randomBytes(6).toString("hex");
   const result=coupleGames.createSoloWordGame(coupleGamesState,token,String(user.id));
   if(!result.created)return ctx.answerCbQuery("Сначала закончи текущую игру ❤️",{show_alert:true});
-  const baseUrl=(RENDER_EXTERNAL_URL||WEBAPP_URL).replace(/\\/$/,"");
+  const baseUrl=(RENDER_EXTERNAL_URL||WEBAPP_URL).replace(/\/$/,"");
   const url=baseUrl+"/games/word/?token="+encodeURIComponent(token);
   await ctx.answerCbQuery("Запускаю игру с ШИ 🤖");
   await ctx.reply("🤖 Твой соперник — ШИ! Пять загадок, общий счёт и разбор ответов в конце. Удачи ❤️",Markup.inlineKeyboard([[Markup.button.webApp("🎮 Начать игру с ШИ",url)]]));

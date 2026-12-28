@@ -5,3 +5,9 @@ function signed(token,user,date=1700000000){const p=new URLSearchParams({auth_da
 test("valid signed Telegram initData is accepted",()=>{const r=validateTelegramWebAppInitData(signed("token",{id:476515161}),"token",{now:1700000100});assert.equal(r.ok,true);assert.equal(r.user.id,"476515161");});
 test("modified initData is rejected",()=>assert.equal(validateTelegramWebAppInitData(signed("token",{id:1})+"&x=1","token",{now:1700000100}).ok,false));
 test("expired initData is rejected",()=>assert.equal(validateTelegramWebAppInitData(signed("token",{id:1},1600000000),"token",{now:1700000100}).reason,"expired"));
+
+test("signature metadata is excluded from the bot-token data check string", () => {
+ const token="token", payload=signed(token,{id:476515161});
+ const withSignature=payload+"&signature=metadata";
+ assert.equal(validateTelegramWebAppInitData(withSignature,token,{now:1700000100}).ok,true);
+});

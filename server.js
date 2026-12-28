@@ -288,6 +288,7 @@ bot.action(/^cg:new:(rps|coin|vibe)$/, async ctx => {
   await ctx.answerCbQuery("Готовлю игру… 🎮");
   await createCoupleGameInvitation(ctx, type);
 });
+bot.action(/^eg:(accept|decline):([a-f0-9]{16})$/,async ctx=>{const action=ctx.match[1],token=ctx.match[2],actor=ctx.state.profile,g=extraGamesState.games.get(token);if(!g||g.status!=="active"||g.recipientId!==String(actor.id)){await ctx.answerCbQuery("Приглашение недействительно.");return;}if(action==="decline"){g.status="declined";extraGames.release(extraGamesState,g);await ctx.answerCbQuery("Приглашение отклонено.");await ctx.editMessageReplyMarkup({inline_keyboard:[]}).catch(()=>{});await sendWeeklyNotice(g.initiatorId,actor.name+" пока не хочет играть.");return;}g.status="active";await ctx.answerCbQuery("Начинаем! ❤️");await ctx.editMessageReplyMarkup({inline_keyboard:[]}).catch(()=>{});const kb=Markup.inlineKeyboard([[Markup.button.webApp("🎮 Открыть игру",miniAppBase()+"/games/?extra="+token)]]);await bot.telegram.sendMessage(g.initiatorId,"Игра готова ❤️",kb);await bot.telegram.sendMessage(g.recipientId,"Игра готова ❤️",kb);});
 bot.action(/^cg:(accept|decline|cancel):([a-f0-9]{12})$/, async ctx => {
   const action = ctx.match[1], token = ctx.match[2], actor = ctx.state.profile;
   if (action === "cancel") {

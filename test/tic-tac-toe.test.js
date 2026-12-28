@@ -15,12 +15,27 @@ const {
 const KIRILL = "476515161";
 const LIZA = "2018997626";
 
-function startGame() {
+function startGame(random = () => 0) {
   const state = createTicTacToeState();
   const created = createTicTacToeInvite(state, "aaaaaaaaaaaa", KIRILL, LIZA);
   assert.equal(created.created, true);
-  return { state, game: acceptTicTacToeInvite(state, "aaaaaaaaaaaa", LIZA).game };
+  return { state, game: acceptTicTacToeInvite(state, "aaaaaaaaaaaa", LIZA, random).game };
 }
+
+test("symbols and first player are independently randomized on acceptance", () => {
+  const firstX = startGame(() => 0);
+  assert.deepEqual(firstX.game.symbolByPlayer, { [KIRILL]: "X", [LIZA]: "O" });
+  assert.equal(firstX.game.currentPlayerId, KIRILL);
+
+  const secondX = startGame(() => 0.9);
+  assert.deepEqual(secondX.game.symbolByPlayer, { [LIZA]: "X", [KIRILL]: "O" });
+  assert.equal(secondX.game.currentPlayerId, LIZA);
+
+  let calls = 0;
+  const independentlyRandomized = startGame(() => (++calls === 1 ? 0.9 : 0));
+  assert.equal(independentlyRandomized.game.symbolByPlayer[KIRILL], "O");
+  assert.equal(independentlyRandomized.game.currentPlayerId, KIRILL);
+});
 
 test("only one active or pending game can involve either player", () => {
   const state = createTicTacToeState();

@@ -383,7 +383,7 @@ async function handleImageMessage(ctx, image, mimeType, caption) {
     const history = conversationsByUser.get(profile.id) || [];
     const answer = await requestGemini(
       createImageChatPayload(profile, history, userText, imageBytes.toString("base64"), mimeType, { partsMode: partsModeByUser.has(profile.id) }),
-      "Gemini image conversation",
+      partsModeByUser.has(profile.id) ? "Gemini auto parts image" : "Gemini image conversation",
       60_000
     );
     if (containsSensitiveMaterial(answer, [BOT_TOKEN, GEMINI_API_KEY])) {
@@ -565,8 +565,28 @@ async function requestGemini(payload, label, timeoutMs = 40_000) {
       }
 
       const data = await response.json();
-      const text = data.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("").trim();
+      const candidate = data.candidates?.[0];
+      const text = candidate?.content?.parts?.map(part => part.text || "").join("").trim();
       if (!text) throw new Error(`${label} returned empty content`);
+
+      if (label.includes("auto parts")) {
+        const metadata = candidate.groundingMetadata || candidate.grounding_metadata;
+        const chunks = metadata?.groundingChunks || metadata?.grounding_chunks || [];
+        const queries = metadata?.webSearchQueries || metadata?.web_search_queries || [];
+        const sources = chunks
+          .map(chunk => chunk.web || chunk)
+          .filter(source => source.uri || source.url)
+          .map(source => ({ title: source.title || source.uri || source.url, url: source.uri || source.url }))
+          .filter((source, index, all) => all.findIndex(item => item.url === source.url) === index)
+          .slice(0, 6);
+        const sourceText = sources.length
+          ? "\\n\\nИсточники для проверки:\\n" + sources.map((source, index) => `${index + 1}. ${source.title}: ${source.url}`).join("\\n")
+          : "\\n\\nИсточники поиска не вернули проверяемых ссылок — номер считай неподтверждённым.";
+        const queryText = queries.length
+          ? "\\n\\nПоисковые запросы: " + queries.slice(0, 5).join("; ")
+          : "";
+        return text + sourceText + queryText;
+      }
       return text;
     } catch (err) {
       const isTimeout = err.name === "TimeoutError" || err.name === "AbortError";

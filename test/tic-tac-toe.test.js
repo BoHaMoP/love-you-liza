@@ -7,7 +7,10 @@ const {
   createTicTacToeInvite,
   acceptTicTacToeInvite,
   declineTicTacToeInvite,
+  cancelTicTacToeInvite,
   makeTicTacToeMove,
+  timeoutTicTacToeTurn,
+  resignTicTacToe,
   getTicTacToeWinner,
   renderTicTacToeBoard
 } = require("../lib/tic-tac-toe");
@@ -83,4 +86,35 @@ test("detects draw and renders player-specific boards", () => {
   assert.equal(game.status, "draw");
   assert.match(renderTicTacToeBoard(game, KIRILL), /Ничья/);
   assert.match(renderTicTacToeBoard(game, LIZA), /Ничья/);
+});
+
+test("initiator can cancel a pending invitation; recipient cannot", () => {
+  const state = createTicTacToeState();
+  createTicTacToeInvite(state, "bbbbbbbbbbbb", KIRILL, LIZA);
+  assert.equal(cancelTicTacToeInvite(state, "bbbbbbbbbbbb", LIZA).reason, "not_initiator");
+  const cancelled = cancelTicTacToeInvite(state, "bbbbbbbbbbbb", KIRILL);
+  assert.equal(cancelled.cancelled, true);
+  assert.equal(cancelled.game.status, "cancelled");
+  assert.equal(state.pendingByUser.size, 0);
+});
+
+test("unanswered move timeout awards the win to the other player", () => {
+  const { state, game } = startGame(() => 0);
+  const timedOut = timeoutTicTacToeTurn(state, game.token, KIRILL);
+  assert.equal(timedOut.finished, true);
+  assert.equal(game.status, "finished");
+  assert.equal(game.winnerId, LIZA);
+  assert.equal(game.loserId, KIRILL);
+  assert.equal(game.finishReason, "timeout");
+  assert.equal(timeoutTicTacToeTurn(state, game.token, KIRILL).finished, false);
+});
+
+test("either player can resign and opponent wins", () => {
+  const { state, game } = startGame(() => 0);
+  const resigned = resignTicTacToe(state, game.token, LIZA);
+  assert.equal(resigned.resigned, true);
+  assert.equal(game.winnerId, KIRILL);
+  assert.equal(game.loserId, LIZA);
+  assert.equal(game.finishReason, "resignation");
+  assert.equal(resignTicTacToe(state, game.token, LIZA).resigned, false);
 });

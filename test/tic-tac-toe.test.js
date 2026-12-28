@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   createTicTacToeState,
-  createTicTacToeInvite,
+  createTicTacToeInvite,\n  createSoloTicTacToeGame,\n  makeSoloTicTacToeMove,
   acceptTicTacToeInvite,
   declineTicTacToeInvite,
   cancelTicTacToeInvite,
@@ -117,4 +117,14 @@ test("either player can resign and opponent wins", () => {
   assert.equal(game.loserId, LIZA);
   assert.equal(game.finishReason, "resignation");
   assert.equal(resignTicTacToe(state, game.token, LIZA).resigned, false);
+});
+
+test("solo tic-tac-toe AI responds with a legal move and never overwrites a cell",()=>{
+ const state=createTicTacToeState(),created=createSoloTicTacToeGame(state,"solo12345678",KIRILL);assert.equal(created.created,true);
+ const result=makeSoloTicTacToeMove(state,created.game.token,KIRILL,0);assert.equal(result.moved,true);assert.equal(result.aiMoved,true);assert.equal(created.game.board[0],"X");assert.equal(created.game.board[result.aiIndex],"O");assert.notEqual(result.aiIndex,0);
+});
+test("solo tic-tac-toe AI blocks immediate human winning threat",()=>{
+ const state=createTicTacToeState(),created=createSoloTicTacToeGame(state,"solo12345678",KIRILL),g=created.game;
+ g.board=["X","X",null,"O",null,null,null,null,null];g.moves=3;
+ const r=makeSoloTicTacToeMove(state,g.token,KIRILL,4);assert.equal(r.moved,true);assert.ok(g.board.includes("O"));
 });

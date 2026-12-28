@@ -472,6 +472,10 @@ async function handleChatMessage(ctx, userText, { rateLimitChecked = false } = {
     await ctx.reply(answer);
   } catch (err) {
     console.error(`AI conversation failed for ${profile.name}:`, err.message);
+    if (err.status === 429 && /quota|billing|exceeded your current quota/i.test(err.message)) {
+      await ctx.reply("Сейчас не могу выполнить запрос: Google AI исчерпал доступную квоту API (HTTP 429). Это не ошибка твоего VIN или запроса. Нужно дождаться обновления квоты либо проверить лимиты и billing в Google AI Studio. Я не буду повторять запрос впустую.");
+      return;
+    }
     await ctx.reply("Я немного запутался и не смог ответить. Попробуй ещё раз чуть позже ❤️");
   }
 }
@@ -596,7 +600,8 @@ async function requestGemini(payload, label, timeoutMs = 40_000) {
     } catch (err) {
       const isTimeout = err.name === "TimeoutError" || err.name === "AbortError";
       const isNetworkError = err instanceof TypeError;
-      const shouldRetry = retryableStatuses.has(err.status) || isTimeout || isNetworkError;
+      const isQuotaExceeded = /quota|billing|exceeded your current quota/i.test(err.message);
+      const shouldRetry = !isQuotaExceeded && (retryableStatuses.has(err.status) || isTimeout || isNetworkError);
 
       if (!shouldRetry || attempt === retryDelays.length) {
         throw err;

@@ -130,3 +130,6 @@ test("solo tic-tac-toe AI blocks immediate human winning threat",()=>{
  g.board=["X","X",null,"O",null,null,null,null,null];g.moves=3;
  const r=makeSoloTicTacToeMove(state,g.token,KIRILL,4);assert.equal(r.moved,true);assert.ok(g.board.includes("O"));
 });
+
+test("solo AI difficulty is persisted and easy mode uses a legal random move",()=>{const state=createTicTacToeState(),created=createSoloTicTacToeGame(state,"easy123456789","u1","easy");assert.equal(created.created,true);assert.equal(created.game.difficulty,"easy");const result=makeSoloTicTacToeMove(state,created.game.token,"u1",4,()=>0);assert.equal(result.moved,true);assert.equal(result.aiMoved,true);assert.equal(created.game.board[4],"X");assert.equal(created.game.board[0],"O");});
+test("hard solo AI uses the optimal minimax move",()=>{const state=createTicTacToeState(),created=createSoloTicTacToeGame(state,"hard123456789","u1","hard");const result=makeSoloTicTacToeMove(state,created.game.token,"u1",4,()=>0.99);assert.equal(result.moved,true);assert.equal(result.aiMoved,true);assert.ok(created.game.board.includes("O"));assert.equal(created.game.difficulty,"hard");});

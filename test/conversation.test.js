@@ -11,6 +11,7 @@ const {
   TRANSCRIPTION_PROMPT,
   SECURITY_REFUSAL,
   buildConversationInstruction,
+  isPartsRequest,
   buildChatContents,
   createChatPayload,
   createImageChatPayload,
@@ -144,6 +145,12 @@ test("latest screenshot remains available for follow-up turns without retaining 
   const imageEntries = histories.get("476515161").filter(item => item.isImageExchange);
   assert.equal(imageEntries.length, 1);
   assert.equal(imageEntries[0].parts[0].inlineData.data, "aW1hZ2Uy");
+});
+
+test("VIN plus automotive part request automatically activates parts mode, including short follow-ups", () => {
+  assert.equal(isPartsRequest("JMBSNCS3A7U016856 — найди OEM передних пружин и артикул Lesjöfors."), true);
+  assert.equal(isPartsRequest("дай номер Lesjöfors", [{ role: "user", text: "JMBSNCS3A7U016856 — передние пружины" }]), true);
+  assert.equal(isPartsRequest("Расскажи, как прошёл день"), false);
 });
 
 test("parts mode understands follow-ups and uses grounded search without personal context", () => {

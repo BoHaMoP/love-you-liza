@@ -25,8 +25,7 @@ const {
   isMessageTooLong,
   allowRequest,
   appendExchange,
-  appendImageExchange,
-  isPartsRequest
+  appendImageExchange
 } = require("./lib/conversation");
 const { buildInteractivePrompt, buildWeeklySurprisePrompt } = require("./lib/interactive");
 const { readResponseWithLimit } = require("./lib/voice");
@@ -120,8 +119,7 @@ bot.catch((err, ctx) => {
 });
 
 bot.telegram.setMyCommands([
-  { command: "menu", description: "Открыть главное меню ❤️" },
-  { command: "parts", description: "Подбор автозапчастей 🔧" }
+  { command: "menu", description: "Открыть главное меню ❤️" }
 ]).catch((err) => {
   console.error("Could not register bot menu commands:", err.message);
 });
@@ -130,28 +128,11 @@ bot.telegram.setChatMenuButton({ menuButton: { type: "commands" } }).catch((err)
   console.error("Could not configure Telegram menu button:", err.message);
 });
 
-bot.command("parts", async ctx => {
-  partsModeByUser.add(ctx.state.profile.id);
-  await ctx.reply("🔧 Режим подбора автозапчастей включён. Отправь фото маркировки или напиши номер детали и данные автомобиля. Я отделю прочитанный номер от предположений и не буду выдавать непроверенную совместимость за факт. Для выхода напиши /chat.");
-});
-
-bot.command("chat", async ctx => {
-  partsModeByUser.delete(ctx.state.profile.id);
-  await ctx.reply("Обычный режим общения включён ❤️");
-});
-
-bot.action("parts_mode", async ctx => {
-  partsModeByUser.add(ctx.state.profile.id);
-  await ctx.answerCbQuery("Режим автозапчастей включён 🔧");
-  await ctx.reply("🔧 Режим подбора автозапчастей включён. Отправь фото маркировки или напиши номер детали и данные автомобиля. Я отделю прочитанный номер от предположений и не буду выдавать непроверенную совместимость за факт. Для выхода напиши /chat.");
-});
-
 bot.command("help", (ctx) =>
-  ctx.reply("Просто напиши мне или отправь голосовое — и поболтаем ❤️\n/parts — подбор автозапчастей\n/chat — обычный режим\n/newletter — письмо\n/prediction — гороскоп\n/menu — показать меню")
+  ctx.reply("Просто напиши мне или отправь голосовое — и поболтаем ❤️\n/newletter — письмо\n/prediction — гороскоп\n/menu — показать меню")
 );
 
 const conversationsByUser = new Map();
-const partsModeByUser = new Set();
 const chatRateLimits = new Map();
 const recentInteractiveByType = new Map();
 const weeklySurpriseState = createWeeklySurpriseState();
@@ -654,11 +635,9 @@ async function handleImageMessage(ctx, image, mimeType, caption) {
     const imageBytes = await readResponseWithLimit(imageResponse, IMAGE_MAX_BYTES);
     const userText = caption.trim() || "Посмотри на это изображение и помоги мне разобраться, что здесь происходит.";
     const history = conversationsByUser.get(profile.id) || [];
-    const partsMode = partsModeByUser.has(profile.id) || isPartsRequest(caption, history);
-    if (partsMode) partsModeByUser.add(profile.id);
     const answer = await requestGemini(
-      createImageChatPayload(profile, history, userText, imageBytes.toString("base64"), mimeType, { partsMode }),
-      partsMode ? "Gemini auto parts image" : "Gemini image conversation",
+      createImageChatPayload(profile, history, userText, imageBytes.toString("base64"), mimeType),
+      "Gemini image conversation",
       60_000
     );
     if (containsSensitiveMaterial(answer, [BOT_TOKEN, GEMINI_API_KEY])) {
@@ -732,9 +711,7 @@ async function handleChatMessage(ctx, userText, { rateLimitChecked = false } = {
   await ctx.sendChatAction("typing");
   try {
     const history = conversationsByUser.get(profile.id) || [];
-    const partsMode = partsModeByUser.has(profile.id) || isPartsRequest(userText, history);
-    if (partsMode) partsModeByUser.add(profile.id);
-    const answer = await generateChatReply(profile, history, userText, { partsMode });
+    const answer = await generateChatReply(profile, history, userText);
     if (containsSensitiveMaterial(answer, [BOT_TOKEN, GEMINI_API_KEY])) {
       console.error(`Sensitive output blocked for ${profile.name}`);
       await ctx.reply(SECURITY_REFUSAL);
@@ -745,7 +722,7 @@ async function handleChatMessage(ctx, userText, { rateLimitChecked = false } = {
   } catch (err) {
     console.error(`AI conversation failed for ${profile.name}:`, err.message);
     if (err.status === 429 && /quota|billing|exceeded your current quota/i.test(err.message)) {
-      await ctx.reply("Сейчас не могу выполнить запрос: Google AI исчерпал доступную квоту API (HTTP 429). Это не ошибка твоего VIN или запроса. Нужно дождаться обновления квоты либо проверить лимиты и billing в Google AI Studio. Я не буду повторять запрос впустую.");
+      await ctx.reply("Сейчас не могу выполнить запрос: Google AI исчерпал доступную квоту API (HTTP 429). Нужно проверить лимиты и billing в Google AI Studio. Я не буду повторять запрос впустую.");
       return;
     }
     await ctx.reply("Я немного запутался и не смог ответить. Попробуй ещё раз чуть позже ❤️");
@@ -863,24 +840,6 @@ async function requestGemini(payload, label, timeoutMs = 40_000) {
       const text = candidate?.content?.parts?.map(part => part.text || "").join("").trim();
       if (!text) throw new Error(`${label} returned empty content`);
 
-      if (label.includes("auto parts")) {
-        const metadata = candidate.groundingMetadata || candidate.grounding_metadata;
-        const chunks = metadata?.groundingChunks || metadata?.grounding_chunks || [];
-        const queries = metadata?.webSearchQueries || metadata?.web_search_queries || [];
-        const sources = chunks
-          .map(chunk => chunk.web || chunk)
-          .filter(source => source.uri || source.url)
-          .map(source => ({ title: source.title || source.uri || source.url, url: source.uri || source.url }))
-          .filter((source, index, all) => all.findIndex(item => item.url === source.url) === index)
-          .slice(0, 6);
-        const sourceText = sources.length
-          ? "\n\nИсточники для проверки:\n" + sources.map((source, index) => `${index + 1}. ${source.title}: ${source.url}`).join("\n")
-          : "\n\nИсточники поиска не вернули проверяемых ссылок — номер считай неподтверждённым.";
-        const queryText = queries.length
-          ? "\n\nПоисковые запросы: " + queries.slice(0, 5).join("; ")
-          : "";
-        return text + sourceText + queryText;
-      }
       return text;
     } catch (err) {
       const isTimeout = err.name === "TimeoutError" || err.name === "AbortError";
@@ -904,8 +863,8 @@ async function requestGemini(payload, label, timeoutMs = 40_000) {
   throw new Error(`${label} failed after all retry attempts`);
 }
 
-async function generateChatReply(profile, history, userText, options = {}) {
-  const text = await requestGemini(createChatPayload(profile, history, userText, options), options.partsMode ? "Gemini auto parts assistant" : "Gemini conversation");
+async function generateChatReply(profile, history, userText) {
+  const text = await requestGemini(createChatPayload(profile, history, userText), "Gemini conversation");
   return text.slice(0, 3500);
 }
 

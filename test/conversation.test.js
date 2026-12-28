@@ -11,7 +11,6 @@ const {
   TRANSCRIPTION_PROMPT,
   SECURITY_REFUSAL,
   buildConversationInstruction,
-  isPartsRequest,
   buildChatContents,
   createChatPayload,
   createImageChatPayload,
@@ -147,23 +146,3 @@ test("latest screenshot remains available for follow-up turns without retaining 
   assert.equal(imageEntries[0].parts[0].inlineData.data, "aW1hZ2Uy");
 });
 
-test("VIN plus automotive part request automatically activates parts mode, including short follow-ups", () => {
-  assert.equal(isPartsRequest("JMBSNCS3A7U016856 — найди OEM передних пружин и артикул Lesjöfors."), true);
-  assert.equal(isPartsRequest("дай номер Lesjöfors", [{ role: "user", text: "JMBSNCS3A7U016856 — передние пружины" }]), true);
-  assert.equal(isPartsRequest("Расскажи, как прошёл день"), false);
-});
-
-test("parts mode understands follow-ups and uses grounded search without personal context", () => {
-  const { buildPartsInstruction } = require("../lib/conversation");
-  const instruction = buildPartsInstruction();
-  assert.match(instruction, /КАК ПОНИМАТЬ ПОЛЬЗОВАТЕЛЯ/);
-  assert.match(instruction, /короткие фразы/iu);
-  assert.match(instruction, /Google Search grounding/);
-  assert.match(instruction, /OEM/);
-  const payload = createChatPayload(getUserProfile(476515161), [], "дай номер Lesjofors", { partsMode: true });
-  assert.match(payload.systemInstruction.parts[0].text, /специалист по подбору автомобильных запчастей/);
-  assert.doesNotMatch(payload.systemInstruction.parts[0].text, /Лев|гороскоп|романтичн/iu);
-  assert.deepEqual(payload.tools, [{ googleSearch: {} }]);
-  const imagePayload = createImageChatPayload(getUserProfile(476515161), [], "найди номер", "aW1hZ2U=", "image/jpeg", { partsMode: true });
-  assert.deepEqual(imagePayload.tools, [{ googleSearch: {} }]);
-});

@@ -127,7 +127,8 @@ bot.start(async (ctx) => {
         prediction: () => Markup.button.callback("🔮 Получить предсказание", "get_prediction"),
         envelope: () => Markup.button.callback("💌 Секретный конверт", "fun:envelope"),
         game: () => Markup.button.callback("🎲 Игра для двоих", "fun:game"),
-        weeklySurprise: () => Markup.button.callback("🎁 Еженедельный сюрприз", "weekly_surprise"),\n        parts: () => Markup.button.callback("🔧 Подбор автозапчастей", "parts_mode")
+        weeklySurprise: () => Markup.button.callback("🎁 Еженедельный сюрприз", "weekly_surprise"),
+        parts: () => Markup.button.callback("🔧 Подбор автозапчастей", "parts_mode")
       }[action];
       return [button()];
     }))
@@ -154,7 +155,8 @@ bot.command("help", (ctx) =>
   ctx.reply("Просто напиши мне или отправь голосовое — и поболтаем ❤️\n/parts — подбор автозапчастей\n/chat — обычный режим\n/newletter — письмо\n/prediction — гороскоп\n/start — показать меню")
 );
 
-const conversationsByUser = new Map();\nconst partsModeByUser = new Set();
+const conversationsByUser = new Map();
+const partsModeByUser = new Set();
 const chatRateLimits = new Map();
 const recentInteractiveByType = new Map();
 const weeklySurpriseState = createWeeklySurpriseState();

@@ -166,7 +166,7 @@ bot.action("fun:envelope", async ctx => {
 bot.action("fun:game", async ctx => {
   await ctx.answerCbQuery();
   await ctx.editMessageText(
-    "🎮 Игра для двоих\\n\\nВыбери игру, в которую хотите сыграть вместе:",
+    "🎮 Игра для двоих\n\nВыбери игру, в которую хотите сыграть вместе:",
     Markup.inlineKeyboard([
       [Markup.button.callback("⭕ Крестики-нолики", "ttt:new")],
       [Markup.button.callback("⬅️ Назад в меню", "main_menu")]

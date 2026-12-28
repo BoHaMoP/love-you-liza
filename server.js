@@ -9,6 +9,15 @@ const {
   buildHoroscopePrompt,
   rememberUnique
 } = require("./lib/personalization");
+const {
+  MAX_MESSAGE_LENGTH,
+  buildConversationInstruction,
+  buildChatContents,
+  isMessageTooLong,
+  allowRequest,
+  appendExchange
+} = require("./lib/conversation");
+const { buildInteractivePrompt } = require("./lib/interactive");
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
 const WEBAPP_URL = process.env.WEBAPP_URL;
@@ -74,6 +83,9 @@ bot.telegram.setMyCommands([
   { command: "start", description: "Открыть главное меню ❤️" },
   { command: "newletter", description: "Получить новое письмо 💌" },
   { command: "prediction", description: "Получить гороскоп 🔮" },
+  { command: "clear", description: "Очистить память беседы 🧹" },
+  { command: "surprises_on", description: "Включить дневные сюрпризы 🎁" },
+  { command: "surprises_off", description: "Выключить дневные сюрпризы 🔕" },
 ]).catch((err) => {
   console.error("Could not register bot menu commands:", err.message);
 });
@@ -88,14 +100,97 @@ bot.start(async (ctx) => {
     Markup.inlineKeyboard([
       [Markup.button.webApp("❤️ Открыть секрет", WEBAPP_URL)],
       [Markup.button.callback("💌 Получить новое письмо", "get_new_letter")],
-      [Markup.button.callback("🔮 Получить предсказание", "get_prediction")]
+      [Markup.button.callback("🔮 Получить предсказание", "get_prediction")],
+      [Markup.button.callback("💌 Секретный конверт", "fun:envelope")],
+      [Markup.button.callback("🌈 Моё настроение", "fun:mood")],
+      [Markup.button.callback("✨ Комплимент дня", "fun:compliment")],
+      [Markup.button.callback("💬 Случайный вопрос", "fun:question")],
+      [Markup.button.callback("🎁 Коробка сюрпризов", "fun:surprise")],
+      [Markup.button.callback("🎲 Игра для двоих", "fun:game")]
     ])
   );
 });
 
 bot.command("help", (ctx) =>
-  ctx.reply("Отправь /start, чтобы получить кнопку с секретным посланием ❤️")
+  ctx.reply("Просто напиши мне — и поболтаем ❤️\n/newletter — письмо\n/prediction — гороскоп\n/clear — очистить память беседы\n/surprises_on и /surprises_off — дневные сюрпризы\n/start — показать все кнопки")
 );
+
+const conversationsByUser = new Map();
+const chatRateLimits = new Map();
+const recentInteractiveByType = new Map();
+const surpriseEnabledByUser = new Map();
+
+bot.command("clear", async ctx => {
+  conversationsByUser.delete(ctx.state.profile.id);
+  await ctx.reply("Память нашей беседы очищена. Начинаем с чистого листа ❤️\nУчти: история хранится только в памяти процесса и сбросится при его перезапуске.");
+});
+
+bot.command("surprises_on", async ctx => {
+  surpriseEnabledByUser.set(ctx.state.profile.id, true);
+  await ctx.reply("Сюрпризы включены. Я могу присылать не больше одного небольшого сюрприза в день и только с 09:00 до 21:00 по Киеву. Настройка сбросится при перезапуске.");
+});
+
+bot.command("surprises_off", async ctx => {
+  surpriseEnabledByUser.set(ctx.state.profile.id, false);
+  await ctx.reply("Автоматические сюрпризы выключены ❤️");
+});
+
+bot.action("fun:mood", async ctx => {
+  await ctx.answerCbQuery();
+  await ctx.reply("Какое у тебя сейчас настроение?", Markup.inlineKeyboard([
+    [Markup.button.callback("🥰 Влюблённое", "mood:влюблённое"), Markup.button.callback("😊 Хорошее", "mood:хорошее")],
+    [Markup.button.callback("😔 Грустное", "mood:грустное"), Markup.button.callback("😡 Злое", "mood:злое")],
+    [Markup.button.callback("😴 Уставшее", "mood:уставшее"), Markup.button.callback("❤️ Хочу внимания", "mood:хочу внимания")]
+  ]));
+});
+
+bot.action(/^mood:(.+)$/, async ctx => {
+  const mood = ctx.match[1];
+  await ctx.answerCbQuery("Подбираю тёплые слова…");
+  await sendInteractiveReply(ctx, "mood", mood);
+});
+
+bot.action(/^fun:(envelope|compliment|question|surprise|game)$/, async ctx => {
+  const type = ctx.match[1];
+  await ctx.answerCbQuery("Придумываю кое-что для тебя…");
+  await sendInteractiveReply(ctx, type);
+});
+
+async function sendInteractiveReply(ctx, type, mood) {
+  const profile = ctx.state.profile;
+  const text = await generateAndSendWithRetry(
+    () => generateInteractive(profile, type, mood),
+    value => value,
+    ctx.chat.id,
+    `${profile.name} interactive ${type}`
+  );
+  if (!text) await ctx.reply("Не получилось придумать ответ. Попробуй ещё раз чуть позже ❤️");
+}
+
+bot.on("text", async ctx => {
+  const userText = ctx.message.text;
+  if (userText.startsWith("/")) return;
+  const profile = ctx.state.profile;
+  if (isMessageTooLong(userText)) {
+    await ctx.reply(`Сообщение длинновато для меня. Пришли, пожалуйста, не больше ${MAX_MESSAGE_LENGTH} символов.`);
+    return;
+  }
+  const limit = allowRequest(chatRateLimits, profile.id);
+  if (!limit.allowed) {
+    await ctx.reply("Давай чуть помедленнее ❤️ Попробуй написать через минутку.");
+    return;
+  }
+  await ctx.sendChatAction("typing");
+  try {
+    const history = conversationsByUser.get(profile.id) || [];
+    const answer = await generateChatReply(profile, history, userText);
+    appendExchange(conversationsByUser, profile.id, userText, answer);
+    await ctx.reply(answer);
+  } catch (err) {
+    console.error(`AI conversation failed for ${profile.name}:`, err.message);
+    await ctx.reply("Я немного запутался и не смог ответить. Попробуй ещё раз чуть позже ❤️");
+  }
+});
 
 
 bot.command("newletter", async (ctx) => {
@@ -181,6 +276,44 @@ async function generateGeminiText(prompt, maxOutputTokens, label) {
   return text;
 }
 
+async function requestGemini(payload, label) {
+  if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
+  const response = await fetch(
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + encodeURIComponent(GEMINI_API_KEY),
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(20_000)
+    }
+  );
+  if (!response.ok) {
+    const details = await response.text();
+    throw new Error(`${label} API error ${response.status}: ${details.slice(0, 300)}`);
+  }
+  const data = await response.json();
+  const text = data.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("").trim();
+  if (!text) throw new Error(`${label} returned empty content`);
+  return text;
+}
+
+async function generateChatReply(profile, history, userText) {
+  const text = await requestGemini({
+    systemInstruction: { parts: [{ text: buildConversationInstruction(profile) }] },
+    contents: buildChatContents(history, userText),
+    generationConfig: { temperature: 0.9, maxOutputTokens: 350 }
+  }, "Gemini conversation");
+  return text.slice(0, 3500);
+}
+
+async function generateInteractive(profile, type, mood) {
+  const text = await generateGeminiText(buildInteractivePrompt(type, profile, mood), 220, `Gemini ${type}`);
+  if (!rememberUnique(recentInteractiveByType, profile, text)) {
+    throw new Error(`Gemini generated a repeated ${type}; requesting a fresh one`);
+  }
+  return text;
+}
+
 async function generateLetter(profile) {
   if (!profile) throw new Error("Known user profile is required");
   const text = await generateGeminiText(buildLetterPrompt(profile), 180, "Gemini letter");
@@ -255,6 +388,23 @@ async function sendDailyContent() {
 }
 // Every day at midnight in Kyiv. Render must keep this service running.
 cron.schedule("0 0 * * *", sendDailyContent, { timezone: "Europe/Kyiv" });
+
+const lastSurpriseDateByUser = new Map();
+cron.schedule("0 12 * * *", async () => {
+  const date = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit", day: "2-digit"
+  }).format(new Date());
+  for (const { profile, chatId } of getDailyRecipients(CHAT_ID)) {
+    if (!surpriseEnabledByUser.get(profile.id) || lastSurpriseDateByUser.get(profile.id) === date) continue;
+    const sent = await generateAndSendWithRetry(
+      () => generateInteractive(profile, "surprise"),
+      text => `🎁 Маленький сюрприз для тебя\n\n${text}`,
+      chatId,
+      `${profile.name} optional daily surprise`
+    );
+    if (sent) lastSurpriseDateByUser.set(profile.id, date);
+  }
+}, { timezone: "Europe/Kyiv" });
 
 const server = app.listen(PORT, () => {
   console.log(`Server listening on ${PORT}`);

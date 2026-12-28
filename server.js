@@ -88,7 +88,7 @@ app.get("/api/miniapp/word/:token", (req, res) => {
     myChoice:game.choices[userId]===undefined?null:game.choices[userId],
     partnerHasChosen:game.choices[partnerId]!==undefined,
     scores:{me:game.scores[userId],partner:game.scores[partnerId]},
-    lastRound:last?{round:last.round,myChoice:userId===game.initiatorId?last.initiatorChoice:last.recipientChoice,partnerChoice:userId===game.initiatorId?last.recipientChoice:last.initiatorChoice,myCorrect:userId===game.initiatorId?last.initiatorCorrect:last.recipientCorrect,partnerCorrect:userId===game.initiatorId?last.recipientCorrect:last.initiatorCorrect}:null,
+    lastRound:last?{round:last.round}:null,
     finalSummary:game.status==="finished"?coupleGames.formatWordFinalSummary(game,getUserProfile(game.initiatorId).name,getUserProfile(game.recipientId).name):null
   };
   if(game.status==="finished") result.history=game.history.map((round,index)=>{const item=game.rounds[index];return{round:index+1,riddle:item.riddle,image:item.image,options:item.options,myChoice:userId===game.initiatorId?round.initiatorChoice:round.recipientChoice,partnerChoice:userId===game.initiatorId?round.recipientChoice:round.initiatorChoice,answer:item.answer,myCorrect:userId===game.initiatorId?round.initiatorCorrect:round.recipientCorrect,partnerCorrect:userId===game.initiatorId?round.recipientCorrect:round.initiatorCorrect,explanation:item.explanation};});

@@ -580,10 +580,10 @@ async function requestGemini(payload, label, timeoutMs = 40_000) {
           .filter((source, index, all) => all.findIndex(item => item.url === source.url) === index)
           .slice(0, 6);
         const sourceText = sources.length
-          ? "\\n\\nИсточники для проверки:\\n" + sources.map((source, index) => `${index + 1}. ${source.title}: ${source.url}`).join("\\n")
-          : "\\n\\nИсточники поиска не вернули проверяемых ссылок — номер считай неподтверждённым.";
+          ? "\n\nИсточники для проверки:\n" + sources.map((source, index) => `${index + 1}. ${source.title}: ${source.url}`).join("\n")
+          : "\n\nИсточники поиска не вернули проверяемых ссылок — номер считай неподтверждённым.";
         const queryText = queries.length
-          ? "\\n\\nПоисковые запросы: " + queries.slice(0, 5).join("; ")
+          ? "\n\nПоисковые запросы: " + queries.slice(0, 5).join("; ")
           : "";
         return text + sourceText + queryText;
       }

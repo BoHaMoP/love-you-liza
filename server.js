@@ -114,7 +114,7 @@ app.post("/api/miniapp/word/:token/hint", (req,res) => {
 
 
 
-function miniAppAuth(req,res){const auth=validateTelegramWebAppInitData(extractTelegramWebAppInitData(req.get("Authorization")),BOT_TOKEN);if(!auth.ok){res.status(401).json({error:"Не удалось подтвердить Telegram."});return null;}return String(auth.user.id);}
+function miniAppAuth(req,res){const auth=validateTelegramWebAppInitData(extractTelegramWebAppInitData(req.get("Authorization")),BOT_TOKEN);if(!auth.ok){res.status(401).json({error:"Не удалось подтвердить Telegram."});return null;}if(!isAllowedPrivateUser(auth.user.id,"private")){res.status(403).json({error:"Этот Mini App доступен только участникам проекта ❤️"});return null;}return String(auth.user.id);}
 function miniAppBase(){return (RENDER_EXTERNAL_URL||WEBAPP_URL).replace(/\/$/,"");}
 app.get("/api/miniapp/games",(req,res)=>{const userId=miniAppAuth(req,res);if(!userId)return;res.json({games:[{id:"ttt",title:"⭕ Крестики-нолики",description:"Классическая игра — с ШИ или вдвоём."},{id:"rps",title:"✊ Камень, ножницы, бумага",description:"Кто кого перехитрит?"},{id:"coin",title:"🪙 Орёл или решка",description:"Проверьте удачу."},{id:"vibe",title:"💞 На одной волне?",description:"Узнайте, насколько совпадают ваши вкусы."},{id:"word",title:"🔎 Угадай слово",description:"Загадки, иллюстрации и общий результат."}]});});
 app.post("/api/miniapp/games/word/solo",(req,res)=>{const userId=miniAppAuth(req,res);if(!userId)return;const token=crypto.randomBytes(6).toString("hex"),created=coupleGames.createSoloWordGame(coupleGamesState,token,userId);if(!created.created)return res.status(409).json({error:"Сначала заверши текущую игру ❤️"});res.json({token,url:miniAppBase()+"/games/word/?token="+token});});

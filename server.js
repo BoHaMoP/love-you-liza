@@ -573,6 +573,16 @@ async function sendDailyContent() {
     dailySendInFlight = false;
   }
 }
+// Send a private heartbeat to Kirill every 10 minutes (Kyiv time).
+cron.schedule("*/10 * * * *", async () => {
+  try {
+    const sent = await bot.telegram.sendMessage("476515161", "❤️ Я на связи");
+    console.log(`Heartbeat message sent to Kirill; message_id=${sent.message_id}`);
+  } catch (err) {
+    console.error("Heartbeat message failed:", err.message);
+  }
+}, { timezone: "Europe/Kyiv" });
+
 // Every day at midnight in Kyiv. Render must keep this service running.
 cron.schedule("0 0 * * *", sendDailyContent, { timezone: "Europe/Kyiv" });
 

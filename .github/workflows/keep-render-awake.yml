@@ -2,7 +2,7 @@ name: Keep Render service awake
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "*/10 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -20,7 +20,7 @@ jobs:
     steps:
       - name: Wake and check Render service
         env:
-          HEALTH_URL: https://love-you-liza.onrender.com/telegram/webhook
+          HEALTH_URL: https://love-you-liza.onrender.com/health
         run: |
           echo "Checking Render health endpoint..."
           curl \

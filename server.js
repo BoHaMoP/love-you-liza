@@ -75,9 +75,6 @@ app.post(WEBHOOK_PATH, async (req, res) => {
     return res.sendStatus(500);
   }
 });
-bot.telegram.setMyName("Почта любви").catch((err) => {
-  console.error("Could not update Telegram bot name:", err.message);
-});
 
 bot.telegram.setMyCommands([
   { command: "start", description: "Открыть главное меню ❤️" },

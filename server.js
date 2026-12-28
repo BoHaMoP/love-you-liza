@@ -4,6 +4,7 @@ const cron = require("node-cron");
 const crypto = require("crypto");
 const {
   getUserProfile,
+  isAllowedPrivateUser,
   getDailyRecipients,
   buildLetterPrompt,
   buildHoroscopePrompt,
@@ -23,8 +24,18 @@ const {
   allowRequest,
   appendExchange
 } = require("./lib/conversation");
-const { buildInteractivePrompt } = require("./lib/interactive");
+const { buildInteractivePrompt, buildWeeklySurprisePrompt } = require("./lib/interactive");
 const { readResponseWithLimit } = require("./lib/voice");
+const {
+  createWeeklySurpriseState,
+  getWeeklyAvailability,
+  startWeeklyProposal,
+  resolveWeeklyProposal,
+  expirePendingProposal,
+  buildWeeklyResolutionMessages
+} = require("./lib/weekly-surprise");
+const { MAIN_MENU_ACTIONS } = require("./lib/main-menu");
+const { deliverDailyForRecipient } = require("./lib/daily-delivery");
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
 const WEBAPP_URL = process.env.WEBAPP_URL;
@@ -58,7 +69,7 @@ bot.use(async (ctx, next) => {
     return;
   }
 
-  if (ctx.chat?.type !== "private") {
+  if (!isAllowedPrivateUser(ctx.from?.id, ctx.chat?.type)) {
     if (ctx.callbackQuery) {
       await ctx.answerCbQuery("Используй бота в личном чате ❤️").catch(() => {});
     }
@@ -86,10 +97,7 @@ app.post(WEBHOOK_PATH, async (req, res) => {
 bot.telegram.setMyCommands([
   { command: "start", description: "Открыть главное меню ❤️" },
   { command: "newletter", description: "Получить новое письмо 💌" },
-  { command: "prediction", description: "Получить гороскоп 🔮" },
-  { command: "clear", description: "Очистить память беседы 🧹" },
-  { command: "surprises_on", description: "Включить дневные сюрпризы 🎁" },
-  { command: "surprises_off", description: "Выключить дневные сюрпризы 🔕" },
+  { command: "prediction", description: "Получить гороскоп 🔮" }
 ]).catch((err) => {
   console.error("Could not register bot menu commands:", err.message);
 });
@@ -101,74 +109,207 @@ bot.start(async (ctx) => {
     : "Кирилл, Лиза приготовила для тебя кое-что особенное ❤️\n\nНажми кнопку ниже, чтобы открыть ваше послание.";
   await ctx.reply(
     greeting,
-    Markup.inlineKeyboard([
-      [Markup.button.webApp("❤️ Открыть секрет", WEBAPP_URL)],
-      [Markup.button.callback("💌 Получить новое письмо", "get_new_letter")],
-      [Markup.button.callback("🔮 Получить предсказание", "get_prediction")],
-      [Markup.button.callback("💌 Секретный конверт", "fun:envelope")],
-      [Markup.button.callback("🌈 Моё настроение", "fun:mood")],
-      [Markup.button.callback("✨ Комплимент дня", "fun:compliment")],
-      [Markup.button.callback("💬 Случайный вопрос", "fun:question")],
-      [Markup.button.callback("🎁 Коробка сюрпризов", "fun:surprise")],
-      [Markup.button.callback("🎲 Игра для двоих", "fun:game")]
-    ])
+    Markup.inlineKeyboard(MAIN_MENU_ACTIONS.map(action => {
+      const button = {
+        newletter: () => Markup.button.callback("💌 Получить новое письмо", "get_new_letter"),
+        prediction: () => Markup.button.callback("🔮 Получить предсказание", "get_prediction"),
+        envelope: () => Markup.button.callback("💌 Секретный конверт", "fun:envelope"),
+        game: () => Markup.button.callback("🎲 Игра для двоих", "fun:game"),
+        weeklySurprise: () => Markup.button.callback("🎁 Еженедельный сюрприз", "weekly_surprise")
+      }[action];
+      return [button()];
+    }))
   );
 });
 
 bot.command("help", (ctx) =>
-  ctx.reply("Просто напиши мне — и поболтаем ❤️\n/newletter — письмо\n/prediction — гороскоп\n/clear — очистить память беседы\n/surprises_on и /surprises_off — дневные сюрпризы\n/start — показать все кнопки")
+  ctx.reply("Просто напиши мне или отправь голосовое — и поболтаем ❤️\n/newletter — письмо\n/prediction — гороскоп\n/start — показать меню")
 );
 
 const conversationsByUser = new Map();
 const chatRateLimits = new Map();
 const recentInteractiveByType = new Map();
-const surpriseEnabledByUser = new Map();
-
-bot.command("clear", async ctx => {
-  conversationsByUser.delete(ctx.state.profile.id);
-  await ctx.reply("Память нашей беседы очищена. Начинаем с чистого листа ❤️\nУчти: история хранится только в памяти процесса и сбросится при его перезапуске.");
-});
-
-bot.command("surprises_on", async ctx => {
-  surpriseEnabledByUser.set(ctx.state.profile.id, true);
-  await ctx.reply("Сюрпризы включены. Я могу присылать не больше одного небольшого сюрприза в день и только с 09:00 до 21:00 по Киеву. Настройка сбросится при перезапуске.");
-});
-
-bot.command("surprises_off", async ctx => {
-  surpriseEnabledByUser.set(ctx.state.profile.id, false);
-  await ctx.reply("Автоматические сюрпризы выключены ❤️");
-});
-
-bot.action("fun:mood", async ctx => {
-  await ctx.answerCbQuery();
-  await ctx.reply("Какое у тебя сейчас настроение?", Markup.inlineKeyboard([
-    [Markup.button.callback("🥰 Влюблённое", "mood:влюблённое"), Markup.button.callback("😊 Хорошее", "mood:хорошее")],
-    [Markup.button.callback("😔 Грустное", "mood:грустное"), Markup.button.callback("😡 Злое", "mood:злое")],
-    [Markup.button.callback("😴 Уставшее", "mood:уставшее"), Markup.button.callback("❤️ Хочу внимания", "mood:хочу внимания")]
-  ]));
-});
-
-bot.action(/^mood:(.+)$/, async ctx => {
-  const mood = ctx.match[1];
-  await ctx.answerCbQuery("Подбираю тёплые слова…");
-  await sendInteractiveReply(ctx, "mood", mood);
-});
-
-bot.action(/^fun:(envelope|compliment|question|surprise|game)$/, async ctx => {
+const weeklySurpriseState = createWeeklySurpriseState();
+const weeklySurpriseTimers = new Map();
+let weeklyProposalGenerationInFlight = false;
+bot.action(/^fun:(envelope|game)$/, async ctx => {
   const type = ctx.match[1];
   await ctx.answerCbQuery("Придумываю кое-что для тебя…");
   await sendInteractiveReply(ctx, type);
 });
 
+bot.action("weekly_surprise", async ctx => {
+  await ctx.answerCbQuery("Проверяю, свободен ли сюрприз этой недели…");
+  await createWeeklySurprise(ctx);
+});
+
+bot.action(/^weekly:(accept|decline):([a-f0-9]{12}):(\d{7,12})$/, async ctx => {
+  await resolveWeeklySurpriseAction(ctx, ctx.match[1], ctx.match[2], ctx.match[3]);
+});
+
 async function sendInteractiveReply(ctx, type, mood) {
   const profile = ctx.state.profile;
+  const options = type === "envelope"
+    ? Markup.inlineKeyboard([Markup.button.webApp("❤️ Открыть секретное Mini App", WEBAPP_URL)])
+    : undefined;
   const text = await generateAndSendWithRetry(
     () => generateInteractive(profile, type, mood),
     value => value,
     ctx.chat.id,
-    `${profile.name} interactive ${type}`
+    `${profile.name} interactive ${type}`,
+    options
   );
   if (!text) await ctx.reply("Не получилось придумать ответ. Попробуй ещё раз чуть позже ❤️");
+}
+
+function getPartnerProfile(profile) {
+  return getUserProfile(profile.id === "476515161" ? "2018997626" : "476515161");
+}
+
+async function sendWeeklyNotice(chatId, text) {
+  try {
+    await bot.telegram.sendMessage(chatId, text);
+  } catch (err) {
+    console.error("Weekly surprise notification failed:", err.message);
+  }
+}
+
+async function expireWeeklyProposalIfNeeded(now = Date.now()) {
+  const expired = expirePendingProposal(weeklySurpriseState, now);
+  if (!expired) return;
+  const timer = weeklySurpriseTimers.get(expired.token);
+  if (timer) clearTimeout(timer);
+  weeklySurpriseTimers.delete(expired.token);
+  await sendWeeklyNotice(expired.initiatorId, "⌛ Предложение больше не действует: ответа не поступило. Можно попробовать снова!");
+}
+
+function scheduleWeeklyProposalExpiry(proposal) {
+  const timer = setTimeout(async () => {
+    const expired = expirePendingProposal(weeklySurpriseState, Date.now());
+    weeklySurpriseTimers.delete(proposal.token);
+    if (expired?.token === proposal.token) {
+      await sendWeeklyNotice(proposal.initiatorId, "⌛ Предложение больше не действует: ответа не поступило. Можно попробовать снова!");
+    }
+  }, Math.max(0, proposal.expiresAt - Date.now()));
+  timer.unref?.();
+  weeklySurpriseTimers.set(proposal.token, timer);
+}
+
+async function createWeeklySurprise(ctx) {
+  const initiator = ctx.state.profile;
+  const recipient = getPartnerProfile(initiator);
+  await expireWeeklyProposalIfNeeded();
+  const availability = getWeeklyAvailability(weeklySurpriseState);
+  if (!availability.available) {
+    const message = availability.reason === "pending"
+      ? "У пары уже есть ожидающее предложение. Дождитесь ответа на него ❤️"
+      : "На этой неделе сюрприз уже принят. Следующая возможность появится в понедельник по Киеву ❤️";
+    await ctx.reply(message);
+    return;
+  }
+  if (weeklyProposalGenerationInFlight) {
+    await ctx.reply("Сюрприз уже придумывается. Подожди немного ❤️");
+    return;
+  }
+
+  weeklyProposalGenerationInFlight = true;
+  try {
+    const text = await generateGeminiText(
+      buildWeeklySurprisePrompt(initiator, recipient),
+      220,
+      "Gemini weekly surprise"
+    );
+    if (!rememberUnique(recentInteractiveByType, initiator, text)) {
+      throw new Error("Gemini repeated a recent surprise idea");
+    }
+    const token = crypto.randomBytes(6).toString("hex");
+    const started = startWeeklyProposal(weeklySurpriseState, {
+      token,
+      initiatorId: initiator.id,
+      recipientId: recipient.id,
+      text
+    });
+    if (!started.started) {
+      await ctx.reply(started.reason === "pending"
+        ? "Уже есть предложение, которое ждёт ответа ❤️"
+        : "Сюрприз этой недели уже принят ❤️");
+      return;
+    }
+
+    scheduleWeeklyProposalExpiry(started.proposal);
+    try {
+      await bot.telegram.sendMessage(
+        recipient.id,
+        `🎁 ${initiator.name} предлагает тебе еженедельный сюрприз:\n\n${text}\n\nПримешь предложение?`,
+        Markup.inlineKeyboard([[
+          Markup.button.callback("❤️ Принять", `weekly:accept:${token}:${initiator.id}`),
+          Markup.button.callback("❌ Отклонить", `weekly:decline:${token}:${initiator.id}`)
+        ]])
+      );
+      await ctx.reply(`Предложение отправлено ${recipient.name}. Ждём ответ ❤️`);
+    } catch (err) {
+      const timer = weeklySurpriseTimers.get(token);
+      if (timer) clearTimeout(timer);
+      weeklySurpriseTimers.delete(token);
+      if (weeklySurpriseState.active?.token === token) weeklySurpriseState.active = null;
+      console.error("Could not deliver weekly surprise proposal:", err.message);
+      await ctx.reply(`Не получилось отправить предложение ${recipient.name}. Попробуй ещё раз позже ❤️`);
+    }
+  } catch (err) {
+    console.error("Weekly surprise generation failed:", err.message);
+    await ctx.reply("Не получилось придумать сюрприз. Попробуй ещё раз позже ❤️");
+  } finally {
+    weeklyProposalGenerationInFlight = false;
+  }
+}
+
+async function resolveWeeklySurpriseAction(ctx, decision, token, initiatorId) {
+  const actor = ctx.state.profile;
+  const initiator = getUserProfile(initiatorId);
+  if (!initiator || initiator.id === actor.id || getPartnerProfile(initiator).id !== actor.id) {
+    await ctx.answerCbQuery("Эта кнопка предназначена другому получателю.", { show_alert: true });
+    return;
+  }
+  const result = resolveWeeklyProposal(
+    weeklySurpriseState,
+    token,
+    actor.id,
+    decision === "accept" ? "accept" : "decline"
+  );
+
+  if (result.reason === "already_resolved") {
+    await ctx.answerCbQuery("Это предложение уже обработано.");
+    await ctx.editMessageReplyMarkup({ inline_keyboard: [] }).catch(() => {});
+    return;
+  }
+  if (result.reason === "stale" || result.reason === "expired") {
+    const timer = weeklySurpriseTimers.get(token);
+    if (timer) clearTimeout(timer);
+    weeklySurpriseTimers.delete(token);
+    await ctx.answerCbQuery("Предложение больше не действует.");
+    await ctx.editMessageReplyMarkup({ inline_keyboard: [] }).catch(() => {});
+    await ctx.reply("⌛ Предложение больше не действует. Возможно, оно истекло или состояние сбросилось при перезапуске. Можно предложить новый сюрприз ❤️");
+    await sendWeeklyNotice(initiator.id, "⌛ Предложение больше не действует: ответа не поступило. Можно попробовать снова!");
+    return;
+  }
+  if (result.reason === "not_recipient") {
+    await ctx.answerCbQuery("Эта кнопка предназначена другому получателю.", { show_alert: true });
+    return;
+  }
+  if (!result.resolved) {
+    await ctx.answerCbQuery("Не получилось обработать ответ. Попробуй снова.", { show_alert: true });
+    return;
+  }
+
+  const timer = weeklySurpriseTimers.get(token);
+  if (timer) clearTimeout(timer);
+  weeklySurpriseTimers.delete(token);
+  await ctx.answerCbQuery(decision === "accept" ? "Сюрприз принят ❤️" : "Ответ отправлен");
+  await ctx.editMessageReplyMarkup({ inline_keyboard: [] }).catch(() => {});
+
+  const messages = buildWeeklyResolutionMessages(initiator, actor, decision);
+  await sendWeeklyNotice(initiator.id, messages.initiator);
+  await sendWeeklyNotice(actor.id, messages.recipient);
 }
 
 bot.on("text", async ctx => {
@@ -311,26 +452,10 @@ function getTodayInKyiv() {
 }
 
 async function generateGeminiText(prompt, maxOutputTokens, label) {
-  if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
-  const response = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + encodeURIComponent(GEMINI_API_KEY),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 1.0, maxOutputTokens }
-      })
-    }
-  );
-  if (!response.ok) {
-    const details = await response.text();
-    throw new Error(`${label} API error ${response.status}: ${details.slice(0, 400)}`);
-  }
-  const data = await response.json();
-  const text = data.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("").trim();
-  if (!text) throw new Error(`${label} returned empty content`);
-  return text;
+  return requestGemini({
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: { temperature: 1.0, maxOutputTokens }
+  }, label);
 }
 
 async function requestGemini(payload, label, timeoutMs = 20_000) {
@@ -388,14 +513,14 @@ async function generateHoroscope(profile) {
   }
   return text;
 }
-async function generateAndSendWithRetry(generator, formatMessage, chatId, label) {
+async function generateAndSendWithRetry(generator, formatMessage, chatId, label, extra) {
   const delays = [0, 5000, 15000];
   for (let attempt = 0; attempt < delays.length; attempt++) {
     if (delays[attempt]) await new Promise(resolve => setTimeout(resolve, delays[attempt]));
     try {
       // Generate fresh content for each attempt; never resend the previous text.
       const text = await generator();
-      const sent = await bot.telegram.sendMessage(chatId, formatMessage(text));
+      const sent = await bot.telegram.sendMessage(chatId, formatMessage(text), extra);
       if (!sent || !sent.message_id) throw new Error("Telegram did not return a message_id");
       console.log(`${label} accepted by Telegram; message_id=${sent.message_id}; attempt=${attempt + 1}`);
       return true;
@@ -407,9 +532,12 @@ async function generateAndSendWithRetry(generator, formatMessage, chatId, label)
   return false;
 }
 
-const lastSentDateByUser = new Map();
+const dailyDeliveryByUser = new Map();
+let dailySendInFlight = false;
 
 async function sendDailyContent() {
+  if (dailySendInFlight) return;
+  dailySendInFlight = true;
   const kyivDate = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Kyiv",
     year: "numeric",
@@ -417,47 +545,36 @@ async function sendDailyContent() {
     day: "2-digit"
   }).format(new Date());
 
-  for (const { profile, chatId } of getDailyRecipients(CHAT_ID)) {
-    if (lastSentDateByUser.get(profile.id) === kyivDate) continue;
-
-    const letterSent = await generateAndSendWithRetry(
-      () => generateLetter(profile),
-      text => text,
-      chatId,
-      `${profile.name} daily love letter`
-    );
-    const horoscopeSent = await generateAndSendWithRetry(
-      () => generateHoroscope(profile),
-      text => `🔮 Гороскоп для ${profile.name} на сегодня\n\n${text}`,
-      chatId,
-      `${profile.name} daily horoscope`
-    );
-
-    if (letterSent && horoscopeSent) {
-      lastSentDateByUser.set(profile.id, kyivDate);
-      console.log(`Daily letter and horoscope confirmed for ${profile.name} on ${kyivDate}`);
-    }
+  try {
+    await Promise.all(getDailyRecipients(CHAT_ID).map(async ({ profile, chatId }) => {
+      const delivery = await deliverDailyForRecipient(
+        dailyDeliveryByUser,
+        profile.id,
+        kyivDate,
+        item => item === "letter"
+          ? generateAndSendWithRetry(
+            () => generateLetter(profile),
+            text => text,
+            chatId,
+            `${profile.name} daily love letter`
+          )
+          : generateAndSendWithRetry(
+            () => generateHoroscope(profile),
+            text => `🔮 Гороскоп для ${profile.name} на сегодня\n\n${text}`,
+            chatId,
+            `${profile.name} daily horoscope`
+          )
+      );
+      if (delivery.complete) {
+        console.log(`Daily letter and horoscope confirmed for ${profile.name} on ${kyivDate}`);
+      }
+    }));
+  } finally {
+    dailySendInFlight = false;
   }
 }
 // Every day at midnight in Kyiv. Render must keep this service running.
 cron.schedule("0 0 * * *", sendDailyContent, { timezone: "Europe/Kyiv" });
-
-const lastSurpriseDateByUser = new Map();
-cron.schedule("0 12 * * *", async () => {
-  const date = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit", day: "2-digit"
-  }).format(new Date());
-  for (const { profile, chatId } of getDailyRecipients(CHAT_ID)) {
-    if (!surpriseEnabledByUser.get(profile.id) || lastSurpriseDateByUser.get(profile.id) === date) continue;
-    const sent = await generateAndSendWithRetry(
-      () => generateInteractive(profile, "surprise"),
-      text => `🎁 Маленький сюрприз для тебя\n\n${text}`,
-      chatId,
-      `${profile.name} optional daily surprise`
-    );
-    if (sent) lastSurpriseDateByUser.set(profile.id, date);
-  }
-}, { timezone: "Europe/Kyiv" });
 
 const server = app.listen(PORT, () => {
   console.log(`Server listening on ${PORT}`);

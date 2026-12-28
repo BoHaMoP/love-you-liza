@@ -1,0 +1,36 @@
+name: Project checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Syntax and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Check JavaScript syntax
+        run: |
+          node --check server.js
+          node --check task-server/server.js
+          node --check lib/conversation.js
+          node --check lib/interactive.js
+          node --check lib/personalization.js
+          node --check lib/voice.js
+          node --check lib/weekly-surprise.js
+      - name: Run unit tests
+        run: npm test

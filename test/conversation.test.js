@@ -56,9 +56,9 @@ test("message limit and per-user rate limit are enforced independently", () => {
   assert.equal(allowRequest(limits, "2018997626", 1010).allowed, true);
 });
 
-test("interactive prompts include user and selected mood, without a progress system", () => {
+test("interactive prompts include user and avoid a progress system", () => {
   const kirill = getUserProfile(476515161);
-  assert.match(buildInteractivePrompt("mood", kirill, "грустное"), /Кирилл.*грустное/);
+  assert.match(buildInteractivePrompt("envelope", kirill), /Кирилл/);
   assert.match(buildInteractivePrompt("game", kirill), /Кирилл/);
   assert.throws(() => buildInteractivePrompt("unknown", kirill), /Unknown/);
 });

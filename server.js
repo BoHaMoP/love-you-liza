@@ -127,7 +127,7 @@ bot.start(async (ctx) => {
         prediction: () => Markup.button.callback("🔮 Получить предсказание", "get_prediction"),
         envelope: () => Markup.button.callback("💌 Секретный конверт", "fun:envelope"),
         game: () => Markup.button.callback("🎲 Игра для двоих", "fun:game"),
-        weeklySurprise: () => Markup.button.callback("🎁 Еженедельный сюрприз", "weekly_surprise")
+        weeklySurprise: () => Markup.button.callback("🎁 Еженедельный сюрприз", "weekly_surprise"),\n        parts: () => Markup.button.callback("🔧 Подбор автозапчастей", "parts_mode")
       }[action];
       return [button()];
     }))
@@ -138,7 +138,7 @@ bot.command("help", (ctx) =>
   ctx.reply("Просто напиши мне или отправь голосовое — и поболтаем ❤️\n/newletter — письмо\n/prediction — гороскоп\n/start — показать меню")
 );
 
-const conversationsByUser = new Map();
+const conversationsByUser = new Map();\nconst partsModeByUser = new Set();
 const chatRateLimits = new Map();
 const recentInteractiveByType = new Map();
 const weeklySurpriseState = createWeeklySurpriseState();
@@ -364,7 +364,7 @@ async function handleImageMessage(ctx, image, mimeType, caption) {
     const userText = caption.trim() || "Посмотри на это изображение и помоги мне разобраться, что здесь происходит.";
     const history = conversationsByUser.get(profile.id) || [];
     const answer = await requestGemini(
-      createImageChatPayload(profile, history, userText, imageBytes.toString("base64"), mimeType),
+      createImageChatPayload(profile, history, userText, imageBytes.toString("base64"), mimeType, { partsMode: partsModeByUser.has(profile.id) }),
       "Gemini image conversation",
       60_000
     );
@@ -439,7 +439,7 @@ async function handleChatMessage(ctx, userText, { rateLimitChecked = false } = {
   await ctx.sendChatAction("typing");
   try {
     const history = conversationsByUser.get(profile.id) || [];
-    const answer = await generateChatReply(profile, history, userText);
+    const answer = await generateChatReply(profile, history, userText, { partsMode: partsModeByUser.has(profile.id) });
     if (containsSensitiveMaterial(answer, [BOT_TOKEN, GEMINI_API_KEY])) {
       console.error(`Sensitive output blocked for ${profile.name}`);
       await ctx.reply(SECURITY_REFUSAL);

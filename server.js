@@ -217,9 +217,14 @@ bot.action(/^cg:pick:([a-f0-9]{12}):(\d)$/, async ctx => {
   const game=result.game, catalog=coupleGames.CATALOG[game.type];
   const first=getUserProfile(game.initiatorId), second=getUserProfile(game.recipientId);
   if(game.type==="word" && result.roundFinished){
-    const roundText=coupleGames.formatWordRound(game,result.roundResult,first.name,second.name);
-    await sendWeeklyNotice(first.id,roundText); await sendWeeklyNotice(second.id,roundText);
-    if(!result.finished) await sendCoupleGameChoices(game);
+    if(result.finished){
+      const summary=coupleGames.formatWordFinalSummary(game,first.name,second.name);
+      await sendWeeklyNotice(first.id,summary); await sendWeeklyNotice(second.id,summary);
+    } else {
+      const roundText=coupleGames.formatWordRound(game,result.roundResult,first.name,second.name);
+      await sendWeeklyNotice(first.id,roundText); await sendWeeklyNotice(second.id,roundText);
+      await sendCoupleGameChoices(game);
+    }
   } else if(result.finished){
     const text=`🎮 ${catalog.title}\n\n${game.question?.question || ""}\n${first.name}: ${game.options[game.choices[game.initiatorId]]}\n${second.name}: ${game.options[game.choices[game.recipientId]]}\n\n${coupleGames.outcome(game)}`;
     await sendWeeklyNotice(first.id,text); await sendWeeklyNotice(second.id,text);
@@ -293,7 +298,14 @@ async function sendCoupleGameChoices(game) {
     if(game.type==="word") buttons.push([Markup.button.callback("💡 Подсказка",`cg:hint:${game.token}:${game.round}`)]);
     const heading=game.type==="word" ? `Раунд ${game.round+1}/5\n\n` : "";
     const prompt=game.type==="word" ? question.riddle : (question?.question || catalog.prompt);
-    await bot.telegram.sendMessage(id,`🎮 ${catalog.title}\n\n${heading}${prompt}\n\nВыбери ответ тайно ❤️`,Markup.inlineKeyboard(buttons));
+    const caption=`🎮 ${catalog.title}\n\n${heading}${prompt}\n\nВыбери ответ тайно ❤️`;
+    if(game.type==="word"){
+      const sourceUrl=`${RENDER_EXTERNAL_URL.replace(/\/$/,"")}/game-images/${question.image}.svg`;
+      const imageUrl=`https://images.weserv.nl/?url=${encodeURIComponent(sourceUrl)}&output=png`;
+      await bot.telegram.sendPhoto(id,imageUrl,{caption,reply_markup:Markup.inlineKeyboard(buttons).reply_markup});
+    } else {
+      await bot.telegram.sendMessage(id,caption,Markup.inlineKeyboard(buttons));
+    }
   }
 }
 

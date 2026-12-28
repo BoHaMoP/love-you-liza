@@ -6,3 +6,22 @@ test("only invited player can accept and initiator can cancel",()=>{const s=g.cr
 test("vibe combines both former games into one random question game",()=>{const s=g.createState(),g1=g.createInvite(s,"abcdef123456","vibe","1","2").game;assert.ok(g.VIBE_QUESTIONS.includes(g1.question));assert.equal(g1.options.length,2);});
 test("word game has five scored rounds and releases both players",()=>{const s=g.createState(),a="1",b="2",t="abcdef123456",game=g.createInvite(s,t,"word",a,b).game;g.resolveInvite(s,t,b,"accept");for(let i=0;i<5;i++){const answer=game.rounds[i].answer;g.choose(s,t,a,answer);const result=g.choose(s,t,b,answer);assert.equal(result.roundFinished,true);assert.equal(result.roundResult.initiatorCorrect,true);}assert.equal(game.status,"finished");assert.equal(game.scores[a],5);assert.equal(s.pendingByUser.size,0);});
 test("word hint does not expose the answer",()=>{const game=g.createInvite(g.createState(),"abcdef123456","word","1","2").game;assert.notEqual(g.getWordHint(game),game.rounds[0].options[game.rounds[0].answer]);});
+
+test("word round feedback hides answers until final summary",()=>{
+ const s=g.createState(),a="1",b="2",t="abcdef123456",game=g.createInvite(s,t,"word",a,b).game;
+ g.resolveInvite(s,t,b,"accept");
+ const answer=game.rounds[0].answer;
+ g.choose(s,t,a,(answer+1)%4);const result=g.choose(s,t,b,(answer+2)%4);
+ const interim=g.formatWordRound(game,result.roundResult,"A","B");
+ assert.match(interim,/после пятого раунда/);
+ assert.doesNotMatch(interim,/Правильный ответ:/);
+});
+test("final word summary reveals all five correct answers",()=>{
+ const s=g.createState(),a="1",b="2",t="abcdef123456",game=g.createInvite(s,t,"word",a,b).game;
+ g.resolveInvite(s,t,b,"accept");
+ for(let i=0;i<5;i++){g.choose(s,t,a,0);g.choose(s,t,b,0);}
+ const summary=g.formatWordFinalSummary(game,"A","B");
+ assert.match(summary,/Все ответы/);
+ assert.equal((summary.match(/Правильный ответ:/g)||[]).length,5);
+});
+test("every word riddle has its own illustration name",()=>assert.ok(g.WORD_RIDDLES.every(item=>typeof item.image==="string"&&item.image.length>0)));

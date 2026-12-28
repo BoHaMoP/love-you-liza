@@ -556,7 +556,10 @@ async function handleTicTacToeInvite(ctx, action, token) {
     await sendWeeklyNotice(game.initiatorId, `${actor.name} пока не хочет играть. Можно попробовать позже ❤️`);
     return;
   }
-  await sendTicTacToeBoards(game);
+  const launchUrl=miniAppBase()+"/games/ttt/?token="+encodeURIComponent(token);
+  const launchKeyboard=Markup.inlineKeyboard([[Markup.button.webApp("⭕ Открыть крестики-нолики",launchUrl)]]);
+  await bot.telegram.sendMessage(game.initiatorId,"⭕ Партия началась! Открой игровое поле ❤️",launchKeyboard);
+  await bot.telegram.sendMessage(game.recipientId,"⭕ Партия началась! Открой игровое поле ❤️",launchKeyboard);
   scheduleTicTacToeTurnTimeout(game);
 }
 

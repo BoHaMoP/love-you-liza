@@ -89,12 +89,12 @@ app.get("/api/miniapp/word/:token", (req, res) => {
     partnerHasChosen:game.choices[partnerId]!==undefined,
     scores:{me:game.scores[userId],partner:game.scores[partnerId]},
     lastRound:last?{round:last.round}:null,
-    finalSummary:game.status==="finished"?coupleGames.formatWordFinalSummary(game,getUserProfile(game.initiatorId).name,getUserProfile(game.recipientId).name):null
+    finalSummary:game.status==="finished"?coupleGames.formatWordFinalSummary(game,getUserProfile(game.initiatorId).name,game.solo?"ШИ":getUserProfile(game.recipientId).name):null
   };
   if(game.status==="finished") result.history=game.history.map((round,index)=>{const item=game.rounds[index];return{round:index+1,riddle:item.riddle,image:item.image,options:item.options,myChoice:userId===game.initiatorId?round.initiatorChoice:round.recipientChoice,partnerChoice:userId===game.initiatorId?round.recipientChoice:round.initiatorChoice,answer:item.answer,myCorrect:userId===game.initiatorId?round.initiatorCorrect:round.recipientCorrect,partnerCorrect:userId===game.initiatorId?round.recipientCorrect:round.initiatorCorrect,explanation:item.explanation};});
   return res.json(result);
 });
-app.post("/api/miniapp/word/:token/answer", (req,res) => {
+app.post("/api/miniapp/word/:token/answer", async (req,res) => {
   const auth=validateTelegramWebAppInitData(req.get("Authorization")?.replace(/^tma\s+/i,""),BOT_TOKEN);
   if(!auth.ok)return res.status(401).json({error:"Не удалось подтвердить Telegram."});
   const game=coupleGamesState.games.get(req.params.token);
@@ -104,8 +104,8 @@ app.post("/api/miniapp/word/:token/answer", (req,res) => {
     let aiIndex=game.rounds[game.round]?.answer??0;
     try{
       const r=game.rounds[game.round];
-      const raw=await generateGeminiText("Ты играешь в загадку как обычный соперник. Выбери ОДИН вариант ответа, стараясь самостоятельно разгадать загадку. Не подстраивайся под игрока.\nЗагадка: "+r.riddle+"\nВарианты: "+r.options.map((x,i)=>i+": "+x).join("\\n")+"\nВерни строго JSON вида {\\"choice\\": число от 0 до 3}.",80,"Word game AI move");
-      const parsed=JSON.parse(raw.match(/\\{[\\s\\S]*\\}/)?.[0]||"{}");
+      const raw=await generateGeminiText("Ты играешь в загадку как обычный соперник. Самостоятельно разгадай её и выбери один вариант. Не подстраивайся под игрока.\\nЗагадка: "+r.riddle+"\\nВарианты: "+r.options.map((x,i)=>i+": "+x).join("\\n")+"\\nВерни только одну цифру от 0 до 3 без пояснений.",40,"Word game AI move");
+      const parsed={choice:Number(raw.match(/[0-3]/)?.[0])};
       if(Number.isInteger(parsed.choice)&&parsed.choice>=0&&parsed.choice<r.options.length)aiIndex=parsed.choice;
     }catch(err){console.warn("Word game AI fallback:",err.message);}
     result=coupleGames.chooseSoloWord(coupleGamesState,req.params.token,String(auth.user.id),Number(req.body?.choice),aiIndex);

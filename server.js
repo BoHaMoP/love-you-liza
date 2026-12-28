@@ -118,7 +118,7 @@ app.post("/api/miniapp/word/:token/answer", async (req,res) => {
   return res.json({ok:true,roundFinished:result.roundFinished,finished:result.finished,aiPlayed:!!game.solo});
 });
 app.post("/api/miniapp/word/:token/hint", (req,res) => {
-  const auth=validateTelegramWebAppInitData(req.get("Authorization")?.replace(/^tma\s+/i,""),BOT_TOKEN);
+  const auth=validateTelegramWebAppInitData(extractTelegramWebAppInitData(req.get("Authorization")),BOT_TOKEN);
   if(!auth.ok)return res.status(401).json({error:"Не удалось подтвердить Telegram."});
   const game=coupleGamesState.games.get(req.params.token);
   if(!game||game.type!=="word"||game.status!=="active"||![game.initiatorId,game.recipientId].includes(String(auth.user.id)))return res.status(404).json({error:"Подсказка недоступна."});

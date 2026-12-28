@@ -73,7 +73,7 @@ app.use(express.json());
 app.use(express.static("public"));
 app.get("/health", (_req, res) => res.status(200).send("ok"));
 app.get("/api/miniapp/word/:token", (req, res) => {
-  const initData = req.get("Authorization")?.replace(/^tma\s+/i, "") || "";
+  const initData = extractTelegramWebAppInitData(req.get("Authorization"));
   const auth = validateTelegramWebAppInitData(initData, BOT_TOKEN);
   if (!auth.ok) {
     console.warn("Mini App auth rejected", { reason: auth.reason, initDataLength: initData.length });
@@ -99,7 +99,7 @@ app.get("/api/miniapp/word/:token", (req, res) => {
   return res.json(result);
 });
 app.post("/api/miniapp/word/:token/answer", async (req,res) => {
-  const auth=validateTelegramWebAppInitData(req.get("Authorization")?.replace(/^tma\s+/i,""),BOT_TOKEN);
+  const auth=validateTelegramWebAppInitData(extractTelegramWebAppInitData(req.get("Authorization")),BOT_TOKEN);
   if(!auth.ok)return res.status(401).json({error:"Не удалось подтвердить Telegram."});
   const game=coupleGamesState.games.get(req.params.token);
   if(!game||game.type!=="word"||![game.initiatorId,game.recipientId].includes(String(auth.user.id)))return res.status(404).json({error:"Игра не найдена."});

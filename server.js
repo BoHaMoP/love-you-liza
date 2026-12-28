@@ -13,7 +13,9 @@ const {
 const {
   MAX_MESSAGE_LENGTH,
   VOICE_MAX_BYTES,
+  IMAGE_MAX_BYTES,
   SECURITY_REFUSAL,
+  createImageChatPayload,
   createChatPayload,
   createTranscriptionPayload,
   isRestrictedControlRequest,
@@ -22,7 +24,8 @@ const {
   getVoiceMimeType,
   isMessageTooLong,
   allowRequest,
-  appendExchange
+  appendExchange,
+  appendImageExchange
 } = require("./lib/conversation");
 const { buildInteractivePrompt, buildWeeklySurprisePrompt } = require("./lib/interactive");
 const { readResponseWithLimit } = require("./lib/voice");

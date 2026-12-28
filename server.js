@@ -318,6 +318,57 @@ bot.on("text", async ctx => {
   await handleChatMessage(ctx, userText);
 });
 
+bot.on("photo", async ctx => {
+  const photos = ctx.message.photo || [];
+  const photo = photos[photos.length - 1];
+  await handleImageMessage(ctx, photo, "image/jpeg", ctx.message.caption || "");
+});
+
+bot.on("document", async ctx => {
+  const document = ctx.message.document;
+  const mimeType = String(document?.mime_type || "").toLowerCase();
+  if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) return;
+  await handleImageMessage(ctx, document, mimeType, ctx.message.caption || "");
+});
+
+async function handleImageMessage(ctx, image, mimeType, caption) {
+  const profile = ctx.state.profile;
+  if (!image?.file_id) return;
+  if (Number.isFinite(image.file_size) && image.file_size > IMAGE_MAX_BYTES) {
+    await ctx.reply("Изображение слишком большое. Отправь, пожалуйста, картинку до 8 МБ ❤️");
+    return;
+  }
+  const limit = allowRequest(chatRateLimits, profile.id);
+  if (!limit.allowed) {
+    await ctx.reply("Давай чуть помедленнее ❤️ Попробуй отправить изображение через минутку.");
+    return;
+  }
+
+  await ctx.sendChatAction("typing");
+  try {
+    const fileUrl = await ctx.telegram.getFileLink(image.file_id);
+    const imageResponse = await fetch(fileUrl, { signal: AbortSignal.timeout(15_000) });
+    const imageBytes = await readResponseWithLimit(imageResponse, IMAGE_MAX_BYTES);
+    const userText = caption.trim() || "Посмотри на это изображение и помоги мне разобраться, что здесь происходит.";
+    const history = conversationsByUser.get(profile.id) || [];
+    const answer = await requestGemini(
+      createImageChatPayload(profile, history, userText, imageBytes.toString("base64"), mimeType),
+      "Gemini image conversation",
+      60_000
+    );
+    if (containsSensitiveMaterial(answer, [BOT_TOKEN, GEMINI_API_KEY])) {
+      console.error(`Sensitive image output blocked for ${profile.name}`);
+      await ctx.reply(SECURITY_REFUSAL);
+      return;
+    }
+    appendExchange(conversationsByUser, profile.id, `[Изображение] ${userText}`, answer);
+    await ctx.reply(answer);
+  } catch (err) {
+    console.error(`Image message processing failed for ${profile.name}:`, err.message);
+    await ctx.reply("Не получилось разобрать изображение. Попробуй отправить его ещё раз ❤️");
+  }
+}
+
 bot.on("voice", async ctx => {
   const voice = ctx.message.voice;
   const rejection = getVoiceRejection(voice);

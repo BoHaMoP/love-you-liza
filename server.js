@@ -73,8 +73,12 @@ app.use(express.json());
 app.use(express.static("public"));
 app.get("/health", (_req, res) => res.status(200).send("ok"));
 app.get("/api/miniapp/word/:token", (req, res) => {
-  const auth = validateTelegramWebAppInitData(req.get("Authorization")?.replace(/^tma\s+/i, ""), BOT_TOKEN);
-  if (!auth.ok) return res.status(401).json({ error: "Открой игру через Telegram ❤️" });
+  const initData = req.get("Authorization")?.replace(/^tma\\s+/i, "") || "";
+  const auth = validateTelegramWebAppInitData(initData, BOT_TOKEN);
+  if (!auth.ok) {
+    console.warn("Mini App auth rejected", { reason: auth.reason, initDataLength: initData.length });
+    return res.status(401).json({ error: "Telegram не подтвердил запуск Mini App (" + auth.reason + "). Закрой игру и открой её кнопкой в боте." });
+  }
   const game = coupleGamesState.games.get(req.params.token);
   if (!game || game.type !== "word" || ![game.initiatorId, game.recipientId].includes(String(auth.user.id))) return res.status(404).json({ error: "Игра не найдена или это не твоя игра." });
   if (game.status === "pending") return res.status(409).json({ error: "Второй игрок ещё не принял приглашение." });

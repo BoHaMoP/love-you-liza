@@ -108,11 +108,28 @@ bot.catch((err, ctx) => {
 });
 
 bot.telegram.setMyCommands([
-  { command: "start", description: "Открыть главное меню ❤️" },
+  { command: "menu", description: "Открыть главное меню ❤️" },
   { command: "newletter", description: "Получить новое письмо 💌" },
   { command: "prediction", description: "Получить гороскоп 🔮" }
 ]).catch((err) => {
   console.error("Could not register bot menu commands:", err.message);
+});
+
+bot.command("menu", async (ctx) => {
+  await ctx.reply(
+    "Выбери, что хочешь ❤️",
+    Markup.inlineKeyboard(MAIN_MENU_ACTIONS.map(action => {
+      const button = {
+        newletter: () => Markup.button.callback("💌 Получить новое письмо", "get_new_letter"),
+        prediction: () => Markup.button.callback("🔮 Получить предсказание", "get_prediction"),
+        envelope: () => Markup.button.callback("💌 Секретный конверт", "fun:envelope"),
+        game: () => Markup.button.callback("🎲 Игра для двоих", "fun:game"),
+        weeklySurprise: () => Markup.button.callback("🎁 Еженедельный сюрприз", "weekly_surprise"),
+        parts: () => Markup.button.callback("🔧 Подбор автозапчастей", "parts_mode")
+      }[action];
+      return [button()];
+    }))
+  );
 });
 
 bot.start(async (ctx) => {
@@ -153,7 +170,7 @@ bot.action("parts_mode", async ctx => {
 });
 
 bot.command("help", (ctx) =>
-  ctx.reply("Просто напиши мне или отправь голосовое — и поболтаем ❤️\n/parts — подбор автозапчастей\n/chat — обычный режим\n/newletter — письмо\n/prediction — гороскоп\n/start — показать меню")
+  ctx.reply("Просто напиши мне или отправь голосовое — и поболтаем ❤️\n/parts — подбор автозапчастей\n/chat — обычный режим\n/newletter — письмо\n/prediction — гороскоп\n/menu — показать меню")
 );
 
 const conversationsByUser = new Map();

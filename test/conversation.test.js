@@ -150,7 +150,7 @@ test("parts mode understands follow-ups and uses grounded search without persona
   const { buildPartsInstruction } = require("../lib/conversation");
   const instruction = buildPartsInstruction();
   assert.match(instruction, /КАК ПОНИМАТЬ ПОЛЬЗОВАТЕЛЯ/);
-  assert.match(instruction, /короткие фразы/);
+  assert.match(instruction, /короткие фразы/iu);
   assert.match(instruction, /Google Search grounding/);
   assert.match(instruction, /OEM/);
   const payload = createChatPayload(getUserProfile(476515161), [], "дай номер Lesjofors", { partsMode: true });

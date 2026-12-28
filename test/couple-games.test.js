@@ -25,3 +25,6 @@ test("final word summary reveals all five correct answers",()=>{
  assert.equal((summary.match(/Правильный ответ:/g)||[]).length,5);
 });
 test("every word riddle has its own illustration name",()=>assert.ok(g.WORD_RIDDLES.every(item=>typeof item.image==="string"&&item.image.length>0)));
+
+test("solo word game creates an AI opponent and scores both players",()=>{const s=g.createState(),t="solo12345678",game=g.createSoloWordGame(s,t,"1").game;assert.equal(game.solo,true);const r=g.chooseSoloWord(s,t,"1",game.rounds[0].answer,game.rounds[0].answer);assert.equal(r.roundFinished,true);assert.equal(game.scores["1"],1);assert.equal(game.scores.ai,1);});
+test("solo word game releases player after five rounds",()=>{const s=g.createState(),t="solo12345678",game=g.createSoloWordGame(s,t,"1").game;for(let i=0;i<5;i++)g.chooseSoloWord(s,t,"1",game.rounds[i].answer,0);assert.equal(game.status,"finished");assert.equal(s.pendingByUser.size,0);});

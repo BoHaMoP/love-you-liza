@@ -83,7 +83,7 @@ app.get("/api/miniapp/word/:token", (req, res) => {
   const question=game.status==="active"?game.rounds[game.round]:null;
   const last=game.history.length?game.history[game.history.length-1]:null;
   const result={
-    status:game.status,title:"🔎 Угадай слово",round:game.round+1,totalRounds:game.rounds.length,
+    status:game.status,title:"🔎 Угадай слово",mode:game.solo?"solo":"duo",opponentName:game.solo?"ШИ":getUserProfile(partnerId).name,round:game.round+1,totalRounds:game.rounds.length,
     question:question?question.riddle:null,image:question?question.image:null,options:question?question.options:[],
     myChoice:game.choices[userId]===undefined?null:game.choices[userId],
     partnerHasChosen:game.choices[partnerId]!==undefined,
@@ -99,9 +99,19 @@ app.post("/api/miniapp/word/:token/answer", (req,res) => {
   if(!auth.ok)return res.status(401).json({error:"Не удалось подтвердить Telegram."});
   const game=coupleGamesState.games.get(req.params.token);
   if(!game||game.type!=="word"||![game.initiatorId,game.recipientId].includes(String(auth.user.id)))return res.status(404).json({error:"Игра не найдена."});
-  const result=coupleGames.choose(coupleGamesState,req.params.token,String(auth.user.id),Number(req.body?.choice));
+  let result;
+  if(game.solo){
+    let aiIndex=game.rounds[game.round]?.answer??0;
+    try{
+      const r=game.rounds[game.round];
+      const raw=await generateGeminiText("Ты играешь в загадку как обычный соперник. Выбери ОДИН вариант ответа, стараясь самостоятельно разгадать загадку. Не подстраивайся под игрока.\nЗагадка: "+r.riddle+"\nВарианты: "+r.options.map((x,i)=>i+": "+x).join("\\n")+"\nВерни строго JSON вида {\\"choice\\": число от 0 до 3}.",80,"Word game AI move");
+      const parsed=JSON.parse(raw.match(/\\{[\\s\\S]*\\}/)?.[0]||"{}");
+      if(Number.isInteger(parsed.choice)&&parsed.choice>=0&&parsed.choice<r.options.length)aiIndex=parsed.choice;
+    }catch(err){console.warn("Word game AI fallback:",err.message);}
+    result=coupleGames.chooseSoloWord(coupleGamesState,req.params.token,String(auth.user.id),Number(req.body?.choice),aiIndex);
+  }else result=coupleGames.choose(coupleGamesState,req.params.token,String(auth.user.id),Number(req.body?.choice));
   if(!result.ok)return res.status(409).json({error:"Ответ уже отправлен или этот вариант недоступен."});
-  return res.json({ok:true,roundFinished:result.roundFinished,finished:result.finished});
+  return res.json({ok:true,roundFinished:result.roundFinished,finished:result.finished,aiPlayed:!!game.solo});
 });
 app.post("/api/miniapp/word/:token/hint", (req,res) => {
   const auth=validateTelegramWebAppInitData(req.get("Authorization")?.replace(/^tma\s+/i,""),BOT_TOKEN);
@@ -222,7 +232,25 @@ bot.action("main_menu", async ctx => {
 });
 
 
-bot.action(/^cg:new:(rps|coin|vibe|word)$/, async ctx => {
+bot.action("cg:new:word",async ctx=>{
+  await ctx.answerCbQuery();
+  await ctx.editMessageText("🔎 Угадай слово\\n\\nКак сыграем?",Markup.inlineKeyboard([
+    [Markup.button.callback("👤 Пригласить игрока","cg:word:invite")],
+    [Markup.button.callback("🤖 Сыграть самому с ШИ","cg:word:solo")],
+    [Markup.button.callback("⬅️ Назад к играм","fun:game")]
+  ]));
+});
+bot.action("cg:word:invite",async ctx=>{await ctx.answerCbQuery("Отправляю приглашение…");await createCoupleGameInvitation(ctx,"word");});
+bot.action("cg:word:solo",async ctx=>{
+  const user=ctx.state.profile,token=crypto.randomBytes(6).toString("hex");
+  const result=coupleGames.createSoloWordGame(coupleGamesState,token,String(user.id));
+  if(!result.created)return ctx.answerCbQuery("Сначала закончи текущую игру ❤️",{show_alert:true});
+  const baseUrl=(RENDER_EXTERNAL_URL||WEBAPP_URL).replace(/\\/$/,"");
+  const url=baseUrl+"/games/word/?token="+encodeURIComponent(token);
+  await ctx.answerCbQuery("Запускаю игру с ШИ 🤖");
+  await ctx.reply("🤖 Твой соперник — ШИ! Пять загадок, общий счёт и разбор ответов в конце. Удачи ❤️",Markup.inlineKeyboard([[Markup.button.webApp("🎮 Начать игру с ШИ",url)]]));
+});
+bot.action(/^cg:new:(rps|coin|vibe)$/, async ctx => {
   const type = ctx.match[1];
   await ctx.answerCbQuery("Готовлю игру… 🎮");
   await createCoupleGameInvitation(ctx, type);

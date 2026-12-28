@@ -4,7 +4,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   createTicTacToeState,
-  createTicTacToeInvite,\n  createSoloTicTacToeGame,\n  makeSoloTicTacToeMove,
+  createTicTacToeInvite,
+  createSoloTicTacToeGame,
+  makeSoloTicTacToeMove,
   acceptTicTacToeInvite,
   declineTicTacToeInvite,
   cancelTicTacToeInvite,

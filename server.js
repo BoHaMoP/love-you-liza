@@ -88,12 +88,19 @@ app.get("/api/miniapp/word/:token",(req,res)=>{
 });
 app.post("/api/miniapp/word/:token/answer",async(req,res)=>{
  const auth=validateTelegramWebAppInitData(extractTelegramWebAppInitData(req.get("Authorization")),BOT_TOKEN);if(!auth.ok)return res.status(401).json({error:"Не удалось подтвердить Telegram."});
- const game=coupleGamesState.games.get(req.params.token),userId=String(auth.user.id);if(!game||game.type!=="word"||![game.initiatorId,game.recipientId].includes(userId))return res.status(404).json({error:"Игра не найдена."});
+ const token=req.params.token,game=coupleGamesState.games.get(token),userId=String(auth.user.id);if(!game||game.type!=="word"||![game.initiatorId,game.recipientId].includes(userId))return res.status(404).json({error:"Игра не найдена."});
  const choice=Number(req.body?.choice);if(!Number.isInteger(choice))return res.status(400).json({error:"Выбери один из вариантов."});
- if(!game.solo){const result=coupleGames.submitWordAnswer(coupleGamesState,req.params.token,userId,choice);if(!result.ok)return res.status(409).json({error:result.reason==="completed"?"Ты уже ответил на все вопросы ❤️":"Этот ответ уже недоступен."});return res.json({ok:true,completed:result.completed,finished:result.finished,answered:result.answered});}
- const r=game.rounds[game.round];if(!r)return res.status(409).json({error:"Раунд уже завершён."});if(choice<0||choice>=r.options.length)return res.status(400).json({error:"Недопустимый вариант."});
- let aiIndex;try{const raw=await generateGeminiText("Ты участник игры в загадки. Самостоятельно реши загадку и выбери самый подходящий вариант. Не подстраивайся под игрока.\\nЗагадка: "+r.riddle+"\\nВарианты:\\n"+r.options.map((x,i)=>i+": "+x).join("\\n")+"\\nОтветь строго одной цифрой от 0 до "+(r.options.length-1)+".",40,"Word game AI move");const m=raw.trim().match(/^([0-3])(?:[.)])?$/);if(!m||Number(m[1])>=r.options.length)return res.status(502).json({error:"ШИ не смог выбрать ответ. Попробуй ещё раз ❤️"});aiIndex=Number(m[1]);}catch(err){console.error("Word AI failed",err.message);return res.status(502).json({error:"ШИ временно не может ответить. Попробуй позже ❤️"});}
- const result=coupleGames.chooseSoloWord(coupleGamesState,req.params.token,userId,choice,aiIndex);if(!result.ok)return res.status(409).json({error:"Ответ уже отправлен."});return res.json({ok:true,finished:result.finished,answered:game.round});
+ if(!game.solo){const result=coupleGames.submitWordAnswer(coupleGamesState,token,userId,choice);if(!result.ok)return res.status(409).json({error:result.reason==="completed"?"Ты уже ответил на все вопросы ❤️":"Этот ответ уже недоступен."});return res.json({ok:true,completed:result.completed,finished:result.finished,answered:result.answered});}
+ if(wordAiInFlight.has(token))return res.status(409).json({error:"ШИ уже готовит ответ на этот раунд ❤️"});
+ wordAiInFlight.add(token);
+ try{
+  const r=game.rounds[game.round];if(!r)return res.status(409).json({error:"Раунд уже завершён."});if(choice<0||choice>=r.options.length)return res.status(400).json({error:"Недопустимый вариант."});
+  const raw=await generateGeminiText("Ты участник игры в загадки. Самостоятельно реши загадку и выбери самый подходящий вариант. Не подстраивайся под игрока.\\nЗагадка: "+r.riddle+"\\nВарианты:\\n"+r.options.map((x,i)=>i+": "+x).join("\\n")+"\\nОтветь строго одной цифрой от 0 до "+(r.options.length-1)+".",40,"Word game AI move");
+  const match=raw.trim().match(/^([0-3])(?:[.)])?$/);if(!match||Number(match[1])>=r.options.length)return res.status(502).json({error:"ШИ не смог выбрать ответ. Попробуй ещё раз ❤️"});
+  const result=coupleGames.chooseSoloWord(coupleGamesState,token,userId,choice,Number(match[1]));if(!result.ok)return res.status(409).json({error:"Ответ уже отправлен."});
+  return res.json({ok:true,finished:result.finished,answered:game.round});
+ }catch(err){console.error("Word AI failed",err.message);return res.status(502).json({error:"ШИ временно не может ответить. Попробуй позже ❤️"});}
+ finally{wordAiInFlight.delete(token);}
 });
 app.post("/api/miniapp/word/:token/hint", (req,res) => {
   const auth=validateTelegramWebAppInitData(extractTelegramWebAppInitData(req.get("Authorization")),BOT_TOKEN);
@@ -208,6 +215,7 @@ const recentInteractiveByType = new Map();
 const weeklySurpriseState = createWeeklySurpriseState();
 const ticTacToeState = createTicTacToeState();
 const coupleGamesState = coupleGames.createState();
+const wordAiInFlight = new Set();
 const ticTacToeTimers = new Map();
 const weeklySurpriseTimers = new Map();
 let weeklyProposalGenerationInFlight = false;

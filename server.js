@@ -361,7 +361,7 @@ async function handleImageMessage(ctx, image, mimeType, caption) {
       await ctx.reply(SECURITY_REFUSAL);
       return;
     }
-    appendExchange(conversationsByUser, profile.id, `[Изображение] ${userText}`, answer);
+    appendImageExchange(conversationsByUser, profile.id, userText, answer, imageBytes.toString("base64"), mimeType);
     await ctx.reply(answer);
   } catch (err) {
     console.error(`Image message processing failed for ${profile.name}:`, err.message);

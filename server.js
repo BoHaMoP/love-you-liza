@@ -134,8 +134,24 @@ bot.start(async (ctx) => {
   );
 });
 
+bot.command("parts", async ctx => {
+  partsModeByUser.add(ctx.state.profile.id);
+  await ctx.reply("🔧 Режим подбора автозапчастей включён. Отправь фото маркировки или напиши номер детали и данные автомобиля. Я отделю прочитанный номер от предположений и не буду выдавать непроверенную совместимость за факт. Для выхода напиши /chat.");
+});
+
+bot.command("chat", async ctx => {
+  partsModeByUser.delete(ctx.state.profile.id);
+  await ctx.reply("Обычный режим общения включён ❤️");
+});
+
+bot.action("parts_mode", async ctx => {
+  partsModeByUser.add(ctx.state.profile.id);
+  await ctx.answerCbQuery("Режим автозапчастей включён 🔧");
+  await ctx.reply("🔧 Режим подбора автозапчастей включён. Отправь фото маркировки или напиши номер детали и данные автомобиля. Я отделю прочитанный номер от предположений и не буду выдавать непроверенную совместимость за факт. Для выхода напиши /chat.");
+});
+
 bot.command("help", (ctx) =>
-  ctx.reply("Просто напиши мне или отправь голосовое — и поболтаем ❤️\n/newletter — письмо\n/prediction — гороскоп\n/start — показать меню")
+  ctx.reply("Просто напиши мне или отправь голосовое — и поболтаем ❤️\n/parts — подбор автозапчастей\n/chat — обычный режим\n/newletter — письмо\n/prediction — гороскоп\n/start — показать меню")
 );
 
 const conversationsByUser = new Map();\nconst partsModeByUser = new Set();
@@ -571,8 +587,8 @@ async function requestGemini(payload, label, timeoutMs = 40_000) {
   throw new Error(`${label} failed after all retry attempts`);
 }
 
-async function generateChatReply(profile, history, userText) {
-  const text = await requestGemini(createChatPayload(profile, history, userText), "Gemini conversation");
+async function generateChatReply(profile, history, userText, options = {}) {
+  const text = await requestGemini(createChatPayload(profile, history, userText, options), options.partsMode ? "Gemini auto parts assistant" : "Gemini conversation");
   return text.slice(0, 3500);
 }
 

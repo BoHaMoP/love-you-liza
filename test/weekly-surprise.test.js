@@ -89,7 +89,7 @@ test("expired pending proposal is cleared exactly once", () => {
 });
 
 test("main interactive prompt set includes only approved buttons and weekly prompt names both people", () => {
-  assert.deepEqual(MAIN_MENU_ACTIONS, ["newletter", "prediction", "envelope", "game", "weeklySurprise"]);
+  assert.deepEqual(MAIN_MENU_ACTIONS, ["newletter", "prediction", "envelope", "game", "weeklySurprise", "parts"]);
   assert.deepEqual(Object.keys(INTERACTIVE_PROMPTS).sort(), ["envelope", "game", "weeklySurprise"].sort());
   assert.match(buildInteractivePrompt("game", KIRILL), /Кирилл/);
   assert.match(buildInteractivePrompt("game", LIZA), /Лиза.*Кирилл/);

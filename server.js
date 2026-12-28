@@ -91,7 +91,7 @@ app.get("/api/miniapp/word/:token",(req,res)=>{
 app.post("/api/miniapp/word/:token/answer",async(req,res)=>{
  const auth=validateTelegramWebAppInitData(extractTelegramWebAppInitData(req.get("Authorization")),BOT_TOKEN);if(!auth.ok)return res.status(401).json({error:"Не удалось подтвердить Telegram."});
  const token=req.params.token,game=coupleGamesState.games.get(token),userId=String(auth.user.id);if(!game||game.type!=="word"||![game.initiatorId,game.recipientId].includes(userId))return res.status(404).json({error:"Игра не найдена."});
- const choice=Number(req.body?.choice);if(!Number.isInteger(choice))return res.status(400).json({error:"Выбери один из вариантов."});
+ const choice=Number(req.body?.choice),expectedRound=Number(req.body?.round);const currentRound=game.solo?game.round:(game.answers?.[userId]?.length||0);if(!Number.isInteger(choice))return res.status(400).json({error:"Выбери один из вариантов."});if(!Number.isInteger(expectedRound)||expectedRound!==currentRound)return res.status(409).json({error:"Этот раунд уже отправлен или изменился. Обновляем игру ❤️"});
  if(!game.solo){const result=coupleGames.submitWordAnswer(coupleGamesState,token,userId,choice);if(!result.ok)return res.status(409).json({error:result.reason==="completed"?"Ты уже ответил на все вопросы ❤️":"Этот ответ уже недоступен."});return res.json({ok:true,completed:result.completed,finished:result.finished,answered:result.answered});}
  if(wordAiInFlight.has(token))return res.status(409).json({error:"ШИ уже готовит ответ на этот раунд ❤️"});
  wordAiInFlight.add(token);

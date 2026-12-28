@@ -238,7 +238,7 @@ function abandonMiniGame(userId){
  const active=findActiveMiniGame(userId);if(!active)return{ok:false};
  if(active.kind==="extra"){const g=extraGamesState.games.get(active.token);g.status="abandoned";extraGames.release(extraGamesState,g);}
  else if(active.kind==="couple"){const g=coupleGamesState.games.get(active.token);g.status="abandoned";coupleGamesState.pendingByUser.delete(g.initiatorId);coupleGamesState.pendingByUser.delete(g.recipientId);}
- else{const g=ticTacToeState.games.get(active.token);g.status="abandoned";ticTacToeState.pendingByUser.delete(g.initiatorId);ticTacToeState.pendingByUser.delete(g.recipientId);clearTicTacToeTimers(active.token);}
+ else{const g=ticTacToeState.games.get(active.token);if(g.status==="active")resignTicTacToe(ticTacToeState,active.token,String(userId));else{g.status="cancelled";ticTacToeState.pendingByUser.delete(g.initiatorId);ticTacToeState.pendingByUser.delete(g.recipientId);}clearTicTacToeTimers(active.token);}
  return{ok:true,game:active};
 }
 const wordAiInFlight = new Set();

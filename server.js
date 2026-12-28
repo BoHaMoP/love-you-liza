@@ -195,7 +195,7 @@ async function createTicTacToeInvitation(ctx) {
   try {
     await bot.telegram.sendMessage(
       recipient.id,
-      `🎮 ${initiator.name} приглашает тебя сыграть в крестики-нолики!\n\nТы будешь играть за ⭕, ${initiator.name} — за ❌. Кто победит? ❤️`,
+      `🎮 ${initiator.name} приглашает тебя сыграть в крестики-нолики!\n\nКому достанутся ❌ и ⭕ и кто будет ходить первым — решится случайно после твоего принятия. Кто победит? ❤️`,
       Markup.inlineKeyboard([[
         Markup.button.callback("❤️ Играть", `ttt:accept:${token}`),
         Markup.button.callback("❌ Не сейчас", `ttt:decline:${token}`)

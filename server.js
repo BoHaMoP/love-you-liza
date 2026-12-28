@@ -234,7 +234,7 @@ bot.action("main_menu", async ctx => {
 
 bot.action("cg:new:word",async ctx=>{
   await ctx.answerCbQuery();
-  await ctx.editMessageText("🔎 Угадай слово\\n\\nКак сыграем?",Markup.inlineKeyboard([
+  await ctx.editMessageText("🔎 Угадай слово\n\nКак сыграем?",Markup.inlineKeyboard([
     [Markup.button.callback("👤 Пригласить игрока","cg:word:invite")],
     [Markup.button.callback("🤖 Сыграть самому с ШИ","cg:word:solo")],
     [Markup.button.callback("⬅️ Назад к играм","fun:game")]

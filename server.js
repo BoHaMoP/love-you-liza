@@ -25,7 +25,8 @@ const {
   isMessageTooLong,
   allowRequest,
   appendExchange,
-  appendImageExchange
+  appendImageExchange,
+  isPartsRequest
 } = require("./lib/conversation");
 const { buildInteractivePrompt, buildWeeklySurprisePrompt } = require("./lib/interactive");
 const { readResponseWithLimit } = require("./lib/voice");
@@ -381,9 +382,11 @@ async function handleImageMessage(ctx, image, mimeType, caption) {
     const imageBytes = await readResponseWithLimit(imageResponse, IMAGE_MAX_BYTES);
     const userText = caption.trim() || "Посмотри на это изображение и помоги мне разобраться, что здесь происходит.";
     const history = conversationsByUser.get(profile.id) || [];
+    const partsMode = partsModeByUser.has(profile.id) || isPartsRequest(caption, history);
+    if (partsMode) partsModeByUser.add(profile.id);
     const answer = await requestGemini(
-      createImageChatPayload(profile, history, userText, imageBytes.toString("base64"), mimeType, { partsMode: partsModeByUser.has(profile.id) }),
-      partsModeByUser.has(profile.id) ? "Gemini auto parts image" : "Gemini image conversation",
+      createImageChatPayload(profile, history, userText, imageBytes.toString("base64"), mimeType, { partsMode }),
+      partsMode ? "Gemini auto parts image" : "Gemini image conversation",
       60_000
     );
     if (containsSensitiveMaterial(answer, [BOT_TOKEN, GEMINI_API_KEY])) {
@@ -457,7 +460,9 @@ async function handleChatMessage(ctx, userText, { rateLimitChecked = false } = {
   await ctx.sendChatAction("typing");
   try {
     const history = conversationsByUser.get(profile.id) || [];
-    const answer = await generateChatReply(profile, history, userText, { partsMode: partsModeByUser.has(profile.id) });
+    const partsMode = partsModeByUser.has(profile.id) || isPartsRequest(userText, history);
+    if (partsMode) partsModeByUser.add(profile.id);
+    const answer = await generateChatReply(profile, history, userText, { partsMode });
     if (containsSensitiveMaterial(answer, [BOT_TOKEN, GEMINI_API_KEY])) {
       console.error(`Sensitive output blocked for ${profile.name}`);
       await ctx.reply(SECURITY_REFUSAL);

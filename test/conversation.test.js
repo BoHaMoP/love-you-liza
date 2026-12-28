@@ -145,4 +145,12 @@ test("latest screenshot remains available for follow-up turns without retaining 
   assert.equal(imageEntries.length, 1);
   assert.equal(imageEntries[0].parts[0].inlineData.data, "aW1hZ2Uy");
 });
-\n\ntest("parts mode prompt forbids invented OEM numbers and unverified fitment", () => {\n  const { buildPartsInstruction } = require("../lib/conversation");\n  assert.match(buildPartsInstruction(), /не угадывать совместимость/);\n  assert.match(buildPartsInstruction(), /нет доступа к живым каталогам/);\n  const payload = createChatPayload(getUserProfile(476515161), [], "подбери номер", { partsMode: true });\n  assert.match(payload.systemInstruction.parts[0].text, /специалист по идентификации автомобильных запчастей/);\n});\n
+\n\n
+
+test("parts mode prompt forbids invented OEM numbers and unverified fitment", () => {
+  const { buildPartsInstruction } = require("../lib/conversation");
+  assert.match(buildPartsInstruction(), /не угадывать совместимость/);
+  assert.match(buildPartsInstruction(), /нет доступа к живым каталогам/);
+  const payload = createChatPayload(getUserProfile(476515161), [], "подбери номер", { partsMode: true });
+  assert.match(payload.systemInstruction.parts[0].text, /специалист по идентификации автомобильных запчастей/);
+});

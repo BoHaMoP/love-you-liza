@@ -669,7 +669,7 @@ function getPartnerProfile(profile) {
 
 async function sendWeeklyNotice(chatId, text) {
   try {
-    await bot.telegram.sendMessage(chatId, text);
+    await bot.telegram.sendMessage(chatId, prepareTelegramHtml(text), { parse_mode: "HTML" });
   } catch (err) {
     console.error("Weekly surprise notification failed:", err.message);
   }
@@ -741,11 +741,11 @@ async function createWeeklySurprise(ctx) {
     try {
       await bot.telegram.sendMessage(
         recipient.id,
-        `🎁 ${initiator.name} предлагает тебе еженедельный сюрприз:\n\n${text}\n\nПримешь предложение?`,
-        Markup.inlineKeyboard([[
+        prepareTelegramHtml(`🎁 ${initiator.name} предлагает тебе еженедельный сюрприз:\n\n${text}\n\nПримешь предложение?`),
+        { ...Markup.inlineKeyboard([[
           Markup.button.callback("❤️ Принять", `weekly:accept:${token}:${initiator.id}`),
           Markup.button.callback("❌ Отклонить", `weekly:decline:${token}:${initiator.id}`)
-        ]])
+        ]]), parse_mode: "HTML" }
       );
       await ctx.reply(`Предложение отправлено ${recipient.name}. Ждём ответ ❤️`);
     } catch (err) {

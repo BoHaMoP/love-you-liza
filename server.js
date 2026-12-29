@@ -66,6 +66,7 @@ const RENDER_EXTERNAL_URL = process.env.RENDER_EXTERNAL_URL;
 const WEBHOOK_PATH = "/telegram/webhook";
 const WEBHOOK_SECRET = crypto.createHash("sha256").update(BOT_TOKEN || "").digest("hex");
 const { validateTelegramWebAppInitData, extractTelegramWebAppInitData } = require("./lib/telegram-webapp-auth");
+const { prepareTelegramHtml } = require("./lib/telegram-format");
 
 if (!BOT_TOKEN || !WEBAPP_URL) {
   console.error("Set BOT_TOKEN and WEBAPP_URL environment variables.");
@@ -860,6 +861,10 @@ bot.on("document", async ctx => {
   await handleImageMessage(ctx, document, mimeType, ctx.message.caption || "");
 });
 
+async function replyWithGeminiText(ctx, text, extra = {}) {
+  return ctx.reply(prepareTelegramHtml(text), { ...extra, parse_mode: "HTML" });
+}
+
 async function handleImageMessage(ctx, image, mimeType, caption) {
   const profile = ctx.state.profile;
   if (!image?.file_id) return;
@@ -891,7 +896,7 @@ async function handleImageMessage(ctx, image, mimeType, caption) {
       return;
     }
     appendImageExchange(conversationsByUser, profile.id, userText, answer, imageBytes.toString("base64"), mimeType);
-    await ctx.reply(answer);
+    await replyWithGeminiText(ctx, answer);
   } catch (err) {
     console.error(`Image message processing failed for ${profile.name}:`, err.message);
     await ctx.reply("Не получилось разобрать изображение. Попробуй отправить его ещё раз ❤️");
@@ -963,7 +968,7 @@ async function handleChatMessage(ctx, userText, { rateLimitChecked = false } = {
       return;
     }
     appendExchange(conversationsByUser, profile.id, userText, answer);
-    await ctx.reply(answer);
+    await replyWithGeminiText(ctx, answer);
   } catch (err) {
     console.error(`AI conversation failed for ${profile.name}:`, err.message);
     if (err.status === 429 && /quota|billing|exceeded your current quota/i.test(err.message)) {
@@ -1149,7 +1154,7 @@ async function generateAndSendWithRetry(generator, formatMessage, chatId, label,
     try {
       // Generate fresh content for each attempt; never resend the previous text.
       const text = await generator();
-      const sent = await bot.telegram.sendMessage(chatId, formatMessage(text), extra);
+      const sent = await bot.telegram.sendMessage(chatId, prepareTelegramHtml(formatMessage(text)), { ...(extra || {}), parse_mode: "HTML" });
       if (!sent || !sent.message_id) throw new Error("Telegram did not return a message_id");
       console.log(`${label} accepted by Telegram; message_id=${sent.message_id}; attempt=${attempt + 1}`);
       return true;

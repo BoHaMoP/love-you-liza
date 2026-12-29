@@ -10,4 +10,5 @@ test("difficulty buttons submit the selected level and launch only after token r
 test("AI mode is selected before difficulty controls are displayed",()=>{assert.match(hub,/add\("🤖 Играть с ШИ",\(\)=>\{picker\.classList\.toggle\("hidden"\);\}\)/);});
 test("all games are listed once in the API catalog",()=>{assert.match(server,/filter\(\(\[id\]\)=>!\["rps","coin","vibe"\]\.includes\(id\)\)/);});
 test("active game can be continued or explicitly abandoned",()=>{assert.match(hub,/Продолжить: /);assert.match(hub,/Завершить текущую игру/);assert.match(server,/api\/miniapp\/active\/abandon/);});
-\ntest("coin round review emphasizes the correct answer and reports the final score and winner",()=>{assert.match(hub,/className="correct-answer"/);assert.match(hub,/value\.textContent=item\.options\[item\.answer\]/);assert.match(hub,/className="final-score"/);assert.match(hub,/Ты: /);assert.match(hub,/Победитель: ты!/);assert.match(hub,/Победитель: /);assert.match(hub,/Ничья!/);});\n
+
+test("coin round review emphasizes the correct answer and reports the final score and winner",()=>{assert.match(hub,/className="correct-answer"/);assert.match(hub,/value\.textContent=item\.options\[item\.answer\]/);assert.match(hub,/className="final-score"/);assert.match(hub,/Ты: /);assert.match(hub,/Победитель: ты!/);assert.match(hub,/Победитель: /);assert.match(hub,/Ничья!/);});

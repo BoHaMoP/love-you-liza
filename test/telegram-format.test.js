@@ -40,6 +40,11 @@ test("allows only safe HTTPS/HTTP Markdown links", () => {
   assert.equal(prepareTelegramHtml("[bad](javascript:alert(1))"), "[bad](javascript:alert(1))");
 });
 
+test("does not treat underscores inside ordinary words as Markdown", () => {
+  assert.equal(prepareTelegramHtml("variable_name and слово_внутри_текста"), "variable_name and слово_внутри_текста");
+  assert.equal(prepareTelegramHtml("_курсив_"), "<i>курсив</i>");
+});
+
 test("keeps plain text and emoji unchanged", () => {
   assert.equal(prepareTelegramHtml("Привет ❤️ 🔥"), "Привет ❤️ 🔥");
 });
